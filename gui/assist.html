@@ -1,0 +1,1355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Hex Island: table assistant</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; background: #12181f; color: #e6e9ee; }
+  button { font: inherit; cursor: pointer; border: 1px solid #3a4655; background: #243040; color: #e6e9ee;
+           padding: 5px 9px; border-radius: 6px; }
+  button:hover:not(:disabled) { background: #2f3e52; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button.primary { background: #2563eb; border-color: #2563eb; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  button.on { background: #f59e0b; border-color: #f59e0b; color: #111; }
+  select, input { font: inherit; background: #1b2430; color: #e6e9ee; border: 1px solid #3a4655; border-radius: 6px; padding: 4px 6px; }
+  input[type=number] { width: 52px; }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #0d1217; border-bottom: 1px solid #253040; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 10px 0 0; font-weight: 600; }
+  header label { display: flex; align-items: center; gap: 6px; color: #aab3bf; }
+  header a { color: #93c5fd; }
+  main { display: flex; height: calc(100vh - 50px); }
+  #boardWrap { flex: 1; position: relative; min-width: 0; }
+  #board { width: 100%; height: 100%; display: block; }
+  #status { position: absolute; left: 14px; top: 10px; background: rgba(13,18,23,0.88); padding: 8px 12px; border-radius: 8px; max-width: 62%; }
+  #toolbar { position: absolute; left: 14px; bottom: 12px; background: rgba(13,18,23,0.88); padding: 8px; border-radius: 8px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 70%; align-items: center; }
+  aside { width: 480px; background: #161e27; border-left: 1px solid #253040; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .panel { background: #1b2430; border: 1px solid #263243; border-radius: 10px; padding: 10px; }
+  .panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #8d99a8; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .muted { color: #8d99a8; font-size: 12px; }
+  .mini { padding: 1px 6px; font-size: 12px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid #94a3b8; vertical-align: -1px; }
+  .sw.pick { cursor: pointer; width: 14px; height: 14px; }
+  .colbtn { display: inline-flex; align-items: center; gap: 6px; }
+  .scrollList { max-height: 330px; overflow-y: auto; border: 1px solid #263243; border-radius: 8px; padding: 2px; }
+  .choice { display: grid; grid-template-columns: 1fr 64px 58px; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .choice:hover { background: #243246; }
+  .choice.sel { background: #2b3d57; outline: 1px solid #4a6a96; }
+  .choice .pct { text-align: right; font-weight: 700; }
+  .choice .delta { text-align: right; color: #8d99a8; font-size: 12px; }
+  .wbar { display: grid; grid-template-columns: 90px 1fr 52px; gap: 6px; align-items: center; font-size: 12px; margin: 2px 0; }
+  .wbar .bar { height: 8px; background: #0d1217; border-radius: 4px; overflow: hidden; }
+  .wbar .bar > div { height: 100%; }
+  table.hands { border-collapse: collapse; width: 100%; font-size: 12px; }
+  table.hands td, table.hands th { padding: 2px 1px; text-align: center; }
+  table.hands th { color: #8d99a8; font-weight: 600; }
+  .cnt { display: inline-flex; align-items: center; gap: 2px; }
+  .cnt b { min-width: 14px; display: inline-block; text-align: center; }
+  .cnt button { padding: 0 3px; font-size: 10px; line-height: 14px; border-radius: 4px; }
+  .curRow { background: #243246; }
+  #modal { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; z-index: 10; }
+  #modal .box { background: #1b2430; border: 1px solid #3a4655; border-radius: 12px; padding: 16px; min-width: 320px; max-width: 520px; }
+  #modal h2 { margin: 0 0 10px; font-size: 16px; }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #b91c1c; padding: 8px 14px; border-radius: 8px; display: none; z-index: 20; }
+  #toast.ok { background: #166534; }
+  .hit { cursor: pointer; }
+  @keyframes pulse { 0% { opacity: 0.35; } 50% { opacity: 1; } 100% { opacity: 0.35; } }
+  .hl { animation: pulse 1.1s infinite; }
+  .tabs { display: flex; gap: 4px; }
+  .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  details summary { cursor: pointer; color: #aab3bf; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Table assistant</h1>
+  <label>Brain <select id="optNet"></select></label>
+  <label>Thinking <select id="optBudget"><option value="400">quick</option><option value="1500" selected>normal</option><option value="5000">deep (slower, tested no stronger)</option></select></label>
+  <button id="btnNewPos">New position...</button>
+  <button id="btnUndo" title="Ctrl+Z">Undo</button>
+  <button id="btnRedo" title="Ctrl+Y">Redo</button>
+  <label><input type="checkbox" id="optAuto" checked> suggest automatically</label>
+  <a href="/">play against the bots</a>
+</header>
+<main>
+  <section id="boardWrap">
+    <svg id="board"></svg>
+    <div id="status"></div>
+    <div id="toolbar"></div>
+  </section>
+  <aside>
+    <div class="panel"><h3><span>Best moves</span><button class="mini primary" id="btnSuggest">Suggest</button></h3><div id="advice"><span class="muted">Set up the position, then press Suggest.</span></div></div>
+    <div class="panel"><h3><span>Record what happens</span></h3><div id="record"></div></div>
+    <div class="panel"><h3><span>Players and hands</span></h3><div id="hands"></div></div>
+    <div class="panel"><h3><span>Turn</span></h3><div id="turn"></div></div>
+    <div class="panel"><h3><span>Someone offers you a trade</span></h3><div id="offer"></div></div>
+    <div class="panel"><h3><span>Board</span></h3><div id="boardEdit"></div></div>
+  </aside>
+</main>
+<div id="modal"><div class="box" id="modalBox"></div></div>
+<div id="toast"></div>
+<script>
+"use strict";
+const RES = ["wood", "brick", "sheep", "wheat", "ore", "desert"];
+const RES_COLOR = ["#3f7d45", "#b9583a", "#a6d16f", "#e8bd45", "#959caa", "#d8c9a0"];
+const COLORS = { red: "#dc2626", blue: "#2563eb", white: "#f1f5f9", orange: "#f97316", green: "#16a34a", brown: "#92400e", purple: "#9333ea", black: "#111111" };
+// dark pieces get a light edge so they stand out on the board
+const edgeOf = (p) => (["black", "brown", "purple"].includes(M.cols[p]) ? "#e2e8f0" : "#0b0f14");
+const DEV = ["Knight", "Victory Point", "Road Building", "Year of Plenty", "Monopoly"];
+const T = { setup_settle: 0, setup_road: 1, roll: 2, knight: 3, roadbuild: 4, yop: 5, mono: 6, discard: 7,
+            robber: 8, road: 9, settle: 10, city: 11, buydev: 12, maritime: 13, trade: 14, end: 15, freeroad: 16 };
+const PH = { setup_settle: 0, setup_road: 1, preroll: 2, discard: 3, robber: 4, main: 5, roadbuild: 6, over: 7 };
+const PH_LABEL = ["placing settlements", "placing a road", "before the roll", "discarding (a 7)", "moving the robber", "after the roll", "Road Building", "game over"];
+const COST = { road: [1, 1, 0, 0, 0], settle: [1, 1, 1, 1, 0], city: [0, 0, 0, 2, 3], dev: [0, 0, 1, 1, 1] };
+const S = 60, KX = S * 0.8660254, KY = S * 0.5;
+const NONE = 255;
+const $ = (id) => document.getElementById(id);
+
+let topo = null, M = null, hist = [], fut = [], analysis = null, selChoice = 0, tool = null, toolPlayer = 0;
+let offerVerdict = "", playersOpen = false, movingPort = -1, pickHex = -1, busy = false, analyzeTimer = null, offerGive = [0, 0, 0, 0, 0], offerGet = [0, 0, 0, 0, 0], offerFrom = -1;
+
+// ------------------------------------------------------------- model
+function blankModel(np, me) {
+  const names = [], cols = ["red", "blue", "white", "orange"];
+  for (let p = 0; p < np; p += 1) names.push(p === me ? "You" : `Player ${p + 1}`);
+  return {
+    np, me, names, cols: cols.slice(0, np),
+    hexRes: [5, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 0, 2, 3, 4], hexNum: Array(19).fill(0),
+    portEdges: topo.ports.slice(), portType: [0, 1, 2, 3, 4, 5, 5, 5, 5], robber: 0,
+    vOwn: Array(54).fill(0), eOwn: Array(72).fill(0),
+    cur: 0, phase: PH.setup_settle, rolled: false, devPlayedThisTurn: false, freeRoads: 0, turn: 0,
+    lr: -1, la: -1, lrAuto: true, laAuto: true, devPlayedOther: [0, 0, 0, 0, 0], // VP, RB, YOP, MONO counts by everyone (knights come from players)
+    pl: Array.from({ length: np }, () => ({ dev: [0, 0, 0, 0, 0], devNew: [0, 0, 0, 0, 0], devCount: 0, knights: 0, discardNeed: 0 })),
+    // every player's hand as weighted possibilities (joint, so a steal between two players stays
+    // consistent); your own hand is always certain
+    worlds: [{ h: Array.from({ length: np }, () => [0, 0, 0, 0, 0]), w: 1 }],
+    winner: -1,
+    rules: { ...STANDARD_RULES },
+  };
+}
+function snapshot() { return JSON.stringify(M); }
+function commit(fn) {
+  hist.push(snapshot()); if (hist.length > 200) hist.shift(); fut = [];
+  fn();
+  normalize(); save(); analysis = null; render(); scheduleAnalyze();
+}
+function undo() {
+  if (!hist.length) return;
+  fut.push(snapshot()); M = JSON.parse(hist.pop()); save(); analysis = null; render(); scheduleAnalyze();
+}
+function redo() {
+  if (!fut.length) return;
+  hist.push(snapshot()); M = JSON.parse(fut.pop());
+  save(); analysis = null; render(); scheduleAnalyze();
+}
+function save() { localStorage.setItem("catanAssist", JSON.stringify({ M, hist: hist.slice(-60) })); }
+
+const isOpp = (p) => p !== M.me;
+// ------------------------------------------------------------- possible hands
+// Card counts are public, so every possibility gives a player the same number of cards; only
+// the types differ. Public card movements apply to every possibility; a card that changes hands
+// unseen splits each possibility by which card it could have been; using cards rules out the
+// possibilities where the player did not have them (like the bots' tracker, engine/tracker.cpp).
+const handSize = (p) => M.worlds[0].h[p].reduce((a, b) => a + b, 0);
+let handWarning = "";
+function tidyWorlds() {
+  const map = new Map();
+  for (const x of M.worlds) {
+    if (!(x.w > 0)) continue;
+    const k = x.h.map((a) => a.join(",")).join("|");
+    const y = map.get(k);
+    if (y) y.w += x.w; else map.set(k, { h: x.h, w: x.w });
+  }
+  const arr = [...map.values()].sort((a, b) => b.w - a.w).slice(0, 256);
+  const tot = arr.reduce((t, x) => t + x.w, 0) || 1;
+  arr.forEach((x) => (x.w /= tot));
+  M.worlds = arr.length ? arr : [{ h: M.pl.map(() => [0, 0, 0, 0, 0]), w: 1 }];
+}
+// Change the seating: order[n] is the old seat that sits at seat n now (-1 = a new player).
+// A player left out is removed with their pieces and cards; everything else follows its owner.
+function remapPlayers(order) {
+  const old = M, to = Array(old.np).fill(-1);
+  order.forEach((o, n) => { if (o >= 0) to[o] = n; });
+  const kept = order.filter((o) => o >= 0);
+  const freeCols = Object.keys(COLORS).filter((c) => !kept.some((o) => old.cols[o] === c));
+  const usedNames = new Set(kept.map((o) => old.names[o]));
+  const newName = (n) => { let k = n + 1; while (usedNames.has(`Player ${k}`)) k = (k % 4) + 1; usedNames.add(`Player ${k}`); return `Player ${k}`; };
+  const blank = () => ({ dev: [0, 0, 0, 0, 0], devNew: [0, 0, 0, 0, 0], devCount: 0, knights: 0, discardNeed: 0 });
+  const mapP = (p) => (p >= 0 && p < old.np ? to[p] : -1);
+  M = {
+    ...old,
+    np: order.length,
+    names: order.map((o, n) => (o >= 0 ? old.names[o] : newName(n))),
+    cols: order.map((o) => (o >= 0 ? old.cols[o] : freeCols.shift() || "green")),
+    pl: order.map((o) => (o >= 0 ? old.pl[o] : blank())),
+    worlds: old.worlds.map((x) => ({ w: x.w, h: order.map((o) => (o >= 0 ? x.h[o].slice() : [0, 0, 0, 0, 0])) })),
+    vOwn: old.vOwn.map((o) => { if (!o) return 0; const n = to[(o & 7) - 1]; return n >= 0 ? (n + 1) | (o & 8) : 0; }),
+    eOwn: old.eOwn.map((o) => { if (!o) return 0; const n = to[o - 1]; return n >= 0 ? n + 1 : 0; }),
+    me: to[old.me], lr: mapP(old.lr), la: mapP(old.la), winner: mapP(old.winner), refused: [],
+  };
+  M.cur = to[old.cur];
+  if (M.cur < 0) {
+    // the player whose turn it was is gone: the next one still seated starts their turn
+    let q = old.cur;
+    do { q = (q + 1) % old.np; } while (to[q] < 0);
+    M.cur = to[q]; M.phase = M.phase === PH.over ? PH.over : PH.preroll; M.rolled = false; M.devPlayedThisTurn = false; M.freeRoads = 0;
+  }
+  if (M.phase === PH.discard && !M.pl.some((P) => P.discardNeed > 0)) M.phase = PH.robber;
+  toolPlayer = Math.max(0, mapP(toolPlayer)); offerFrom = -1;
+  tidyWorlds();
+}
+function setColour(p, c) {
+  const q = M.cols.indexOf(c);
+  if (q >= 0 && q !== p) M.cols[q] = M.cols[p];
+  M.cols[p] = c;
+}
+function colourDialog(p) {
+  openModal(`<h2>Colour for ${who(p)}</h2><div class="row">` + Object.keys(COLORS).map((c) => {
+    const q = M.cols.indexOf(c);
+    const note = q >= 0 && q !== p ? ` <span class="muted">(${who(q)}: swaps)</span>` : "";
+    return `<button class="colbtn ${M.cols[p] === c ? "on" : ""}" data-pc="${c}"><span class="sw" style="background:${COLORS[c]}"></span>${c}${note}</button>`;
+  }).join("") + `</div><div class="row"><button id="mClose">cancel</button></div>`);
+  document.querySelectorAll("[data-pc]").forEach((b) => (b.onclick = () => { closeModal(); commit(() => setColour(p, b.dataset.pc)); }));
+  $("mClose").onclick = closeModal;
+}
+function movePlayer(p, d) {
+  const order = [...Array(M.np).keys()], q = p + d;
+  if (q < 0 || q >= M.np) return;
+  [order[p], order[q]] = [order[q], order[p]];
+  commit(() => remapPlayers(order));
+}
+function expectedHand(p) {
+  const e = [0, 0, 0, 0, 0];
+  for (const x of M.worlds) for (let r = 0; r < 5; r += 1) e[r] += x.w * x.h[p][r];
+  return e;
+}
+function isCertain(p) { const k = M.worlds[0].h[p].join(","); return M.worlds.every((x) => x.h[p].join(",") === k); }
+function mapWorlds(f) { M.worlds = M.worlds.map((x) => ({ h: x.h.map((a) => a.slice()), w: x.w })).map((x) => (f(x), x)); }
+// cards everyone saw moving (production, costs, trades, discards)
+function changeHand(p, delta) {
+  if (!delta.some((d) => d)) return;
+  mapWorlds((x) => { for (let r = 0; r < 5; r += 1) x.h[p][r] += delta[r]; });
+  const ok = M.worlds.filter((x) => x.h[p].every((c) => c >= 0));
+  if (ok.length) M.worlds = ok;
+  else { mapWorlds((x) => { for (let r = 0; r < 5; r += 1) x.h[p][r] = Math.max(0, x.h[p][r]); }); handWarning = p; }
+  tidyWorlds();
+}
+// p evidently holds at least `need` (they are about to use it): rule out the rest. If nothing
+// fits, our picture was off: swap other cards in their hand for the missing ones (the count is public).
+function requireCards(p, need) {
+  if (!need || !need.some((c) => c)) return;
+  const ok = M.worlds.filter((x) => x.h[p].every((c, r) => c >= need[r]));
+  if (ok.length) { M.worlds = ok; tidyWorlds(); return; }
+  mapWorlds((x) => {
+    const h = x.h[p];
+    for (let r = 0; r < 5; r += 1) {
+      let miss = need[r] - h[r];
+      while (miss > 0) {
+        let o = -1;
+        for (let q = 0; q < 5; q += 1) if (q !== r && h[q] > need[q] && (o < 0 || h[q] > h[o])) o = q;
+        if (o >= 0) h[o] -= 1;  // otherwise the card count was wrong too; add the card
+        h[r] += 1; miss -= 1;
+      }
+    }
+  });
+  tidyWorlds();
+  if (isOpp(p)) handWarning = p;
+}
+// a card moved from victim to thief and only they saw it
+function stealUnknown(thief, victim) {
+  const out = [];
+  for (const x of M.worlds) {
+    const hv = x.h[victim], n = hv.reduce((a, b) => a + b, 0);
+    if (!n) { out.push(x); continue; }
+    for (let r = 0; r < 5; r += 1) {
+      if (!hv[r]) continue;
+      const h = x.h.map((a) => a.slice());
+      h[victim][r] -= 1; h[thief][r] += 1;
+      out.push({ h, w: (x.w * hv[r]) / n });
+    }
+  }
+  M.worlds = out; tidyWorlds();
+}
+// cards of unknown type joining or leaving a hand (corrections in the editor)
+function addUnknownCard(p) {
+  const bank = [19, 19, 19, 19, 19];
+  for (let q = 0; q < M.np; q += 1) { const e = expectedHand(q); for (let r = 0; r < 5; r += 1) bank[r] -= e[r]; }
+  const tot = bank.reduce((a, b) => a + Math.max(0, b), 0) || 1;
+  const out = [];
+  for (const x of M.worlds) for (let r = 0; r < 5; r += 1) {
+    if (bank[r] <= 0) continue;
+    const h = x.h.map((a) => a.slice()); h[p][r] += 1;
+    out.push({ h, w: (x.w * bank[r]) / tot });
+  }
+  M.worlds = out; tidyWorlds();
+}
+function removeUnknownCard(p) {
+  const out = [];
+  for (const x of M.worlds) {
+    const hp = x.h[p], n = hp.reduce((a, b) => a + b, 0);
+    if (!n) { out.push(x); continue; }
+    for (let r = 0; r < 5; r += 1) if (hp[r]) { const h = x.h.map((a) => a.slice()); h[p][r] -= 1; out.push({ h, w: (x.w * hp[r]) / n }); }
+  }
+  M.worlds = out; tidyWorlds();
+}
+function possibleHandsText(p, k = 5) {
+  const agg = new Map();
+  for (const x of M.worlds) { const key = x.h[p].join(","); agg.set(key, (agg.get(key) || 0) + x.w); }
+  return [...agg.entries()].sort((a, b) => b[1] - a[1]).slice(0, k)
+    .map(([key, w]) => `${(w * 100).toFixed(0)}%: ${resList(key.split(",").map(Number))}`).join("&#10;");
+}
+// the most likely possibilities, covering most of the probability, for averaging advice over
+function topWorlds(maxK = 4, cover = 0.9) {
+  const out = [];
+  let acc = 0;
+  for (const x of M.worlds) { out.push(x); acc += x.w; if (out.length >= maxK || acc >= cover) break; }
+  return out;
+}
+const setupOrder = (step) => (step < M.np ? step : 2 * M.np - 1 - step);
+const settlementsOnBoard = () => M.vOwn.filter((o) => o).length;
+
+// derived bookkeeping: setup order, longest road, largest army, discards
+function normalize() {
+  if (M.phase === PH.setup_settle || M.phase === PH.setup_road) {
+    const n = settlementsOnBoard(), roads = M.eOwn.filter((o) => o).length;
+    if (n >= 2 * M.np && roads >= 2 * M.np) { M.phase = PH.preroll; M.cur = 0; M.turn = Math.max(M.turn, 1); M.rolled = false; }
+    else if (roads < n) { M.phase = PH.setup_road; M.cur = setupOrder(n - 1); }
+    else { M.phase = PH.setup_settle; M.cur = setupOrder(n); }
+  }
+  if (M.laAuto) {
+    const k = M.pl.map((P) => P.knights), mx = Math.max(...k);
+    if (mx >= 3 && k.filter((x) => x === mx).length === 1) M.la = k.indexOf(mx);
+    else if (M.la >= 0 && k[M.la] < 3) M.la = -1;
+  }
+  if (M.lrAuto) {
+    const len = M.pl.map((_, p) => roadLength(p)), mx = Math.max(...len);
+    if (M.lr >= 0 && len[M.lr] >= 5 && len[M.lr] === mx) { /* holder keeps it on a tie */ }
+    else if (mx >= 5 && len.filter((x) => x === mx).length === 1) M.lr = len.indexOf(mx);
+    else M.lr = -1;
+  }
+  if (M.phase === PH.discard && !M.pl.some((P) => P.discardNeed > 0)) M.phase = PH.robber;
+}
+
+function roadLength(p) {
+  const mine = [];
+  topo.edges.forEach((ev, e) => { if (M.eOwn[e] === p + 1) mine.push(e); });
+  const blocked = (v) => M.vOwn[v] && ((M.vOwn[v] & 7) - 1) !== p;
+  const adj = {};
+  for (const e of mine) for (const v of topo.edges[e]) (adj[v] = adj[v] || []).push(e);
+  let best = 0;
+  const used = new Set();
+  const dfs = (v, len) => {
+    best = Math.max(best, len);
+    if (len > 0 && blocked(v)) return;
+    for (const e of adj[v] || []) {
+      if (used.has(e)) continue;
+      used.add(e);
+      const [a, b] = topo.edges[e];
+      dfs(a === v ? b : a, len + 1);
+      used.delete(e);
+    }
+  };
+  for (const v in adj) dfs(+v, 0);
+  return best;
+}
+
+function publicVP(p) {
+  let vp = 0;
+  M.vOwn.forEach((o) => { if (o && (o & 7) - 1 === p) vp += o & 8 ? 2 : 1; });
+  if (M.lr === p) vp += 2;
+  if (M.la === p) vp += 2;
+  return vp;
+}
+function totalVP(p) { return publicVP(p) + (isOpp(p) ? 0 : M.pl[p].dev[1] + M.pl[p].devNew[1]); }
+
+// the position as engine fields (see engine/botserve.cpp)
+function fields(override) {
+  const hands = override && override.hands ? override.hands : M.worlds[0].h;
+  const bank = [19, 19, 19, 19, 19];
+  for (const h of hands) for (let r = 0; r < 5; r += 1) bank[r] -= h[r];
+  const n = settlementsOnBoard();
+  let setupStep = 0, lastSetup = -1;
+  if (M.phase === PH.setup_settle) setupStep = n;
+  if (M.phase === PH.setup_road) {
+    setupStep = n - 1;
+    M.vOwn.forEach((o, v) => {
+      if (!o || (o & 7) - 1 !== M.cur) return;
+      const hasRoad = topo.edges.some((ev, e) => M.eOwn[e] === M.cur + 1 && ev.includes(v));
+      if (!hasRoad) lastSetup = v;
+    });
+  }
+  const knights = M.pl.reduce((a, P) => a + P.knights, 0);
+  const devPlayed = [knights, M.devPlayedOther[1], M.devPlayedOther[2], M.devPlayedOther[3], M.devPlayedOther[4]];
+  const rolled = M.phase === PH.main || (M.rolled && (M.phase === PH.robber || M.phase === PH.discard || M.phase === PH.roadbuild));
+  const f = [M.me, M.np, M.cur, M.phase, M.robber, setupStep, lastSetup, M.freeRoads, M.devPlayedThisTurn ? 1 : 0,
+             rolled ? 1 : 0, M.turn, M.lr, M.la];
+  f.push(...M.hexRes, ...M.hexNum, ...M.portType, ...M.vOwn, ...M.eOwn, ...bank.map((b) => Math.max(0, b)), ...devPlayed);
+  M.pl.forEach((P, p) => {
+    let dev = P.dev, devNew = P.devNew;
+    if (isOpp(p)) {
+      // their cards are hidden: only the count matters, and a card shown being played is passed in
+      dev = (override && override.oppDev && override.oppDev[p]) || [0, 0, 0, 0, 0];
+      devNew = [Math.max(0, P.devCount - dev.reduce((a, b) => a + b, 0)), 0, 0, 0, 0];
+    }
+    f.push(...hands[p], ...dev, ...devNew, P.knights, M.phase === PH.discard ? P.discardNeed : 0);
+  });
+  return { text: f.join(" "), hands };
+}
+
+// read the engine's fields back: the card changes it computed for the hands we sent are public
+// movements, applied to every possibility; an unseen steal is split over the possibilities instead
+function absorb(text, sentHands, unknownSteal) {
+  const f = text.split(" ").map(Number);
+  let i = 0;
+  const take = (n) => f.slice(i, (i += n));
+  const head = take(13);
+  M.cur = head[2]; M.phase = head[3]; M.robber = head[4]; M.freeRoads = head[7]; M.devPlayedThisTurn = !!head[8];
+  M.rolled = !!head[9]; M.turn = head[10];
+  if (!M.lrAuto) M.lr = head[11];
+  if (!M.laAuto) M.la = head[12];
+  take(19); take(19); take(9);
+  M.vOwn = take(54); M.eOwn = take(72); take(5);
+  const dp = take(5);
+  M.devPlayedOther = [0, dp[1], dp[2], dp[3], dp[4]];
+  const deltas = [];
+  for (let p = 0; p < M.np; p += 1) {
+    const res = take(5), dev = take(5), devNew = take(5), kn = take(1)[0], need = take(1)[0];
+    const P = M.pl[p];
+    deltas.push(res.map((c, r) => c - sentHands[p][r]));
+    if (isOpp(p)) P.devCount = dev.reduce((a, b) => a + b, 0) + devNew.reduce((a, b) => a + b, 0);
+    else { P.dev = dev; P.devNew = devNew; }
+    P.knights = kn; P.discardNeed = need;
+  }
+  if (unknownSteal) {
+    const { thief, victim } = unknownSteal;
+    deltas[thief] = [0, 0, 0, 0, 0]; deltas[victim] = [0, 0, 0, 0, 0];
+    deltas.forEach((d, p) => changeHand(p, d));
+    stealUnknown(thief, victim);
+  } else deltas.forEach((d, p) => changeHand(p, d));
+}
+
+// ------------------------------------------------------------- engine calls
+const STANDARD_RULES = { vp: 10, discard: 7, friendly: false, balanced: false };
+// The 1v1 variant: these rules together, 2 players only (its nets were trained for exactly that;
+// they also saw boards with the numbers laid along the rulebook spiral)
+const VARIANT_1V1 = { vp: 15, discard: 9, friendly: true, balanced: true };
+const isVariant = (R) => R.vp === 15 && R.discard === 9 && R.friendly && R.balanced;
+const rulesOf = () => (M && M.rules && M.np === 2 && isVariant(M.rules) ? M.rules : STANDARD_RULES);
+async function api(path, body) {
+  const R = rulesOf();
+  body = { ...(body || {}), rules: [R.vp, R.discard, R.friendly ? 1 : 0, R.balanced ? 1 : 0] };
+  const r = await fetch("/api/assist/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return r.json();
+}
+function toast(msg, ok, ms = 3000) {
+  const t = $("toast"); t.textContent = msg; t.className = ok ? "ok" : ""; t.style.display = "block";
+  clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = "none"), ms);
+}
+
+// apply one move through the engine's rules. Paying for something rules out the possibilities
+// where the player could not have paid; the engine then works on the most likely remaining one.
+async function applyMove(action, opts = {}) {
+  const actor = actorOf(action);
+  const before = snapshot();
+  handWarning = "";
+  if (opts.prepare) opts.prepare();
+  requireCards(actor, moveCost(action));
+  if (action.t === T.trade) requireCards(action.c, action.get);
+  const oppDev = {};
+  if (isOpp(actor) && [T.knight, T.roadbuild, T.yop, T.mono].includes(action.t)) {
+    const d = [0, 0, 0, 0, 0]; d[{ 3: 0, 4: 2, 5: 3, 6: 4 }[action.t]] = 1; oppDev[actor] = d;
+    if (M.pl[actor].devCount < 1) M.pl[actor].devCount = 1;
+  }
+  const fl = fields({ oppDev });
+  const a = [action.t, action.a || 0, action.b === undefined ? 0 : action.b, action.c === undefined ? 255 : action.c,
+             ...(action.give || [0, 0, 0, 0, 0]), ...(action.get || [0, 0, 0, 0, 0])];
+  busy = true;
+  const r = await api("apply", { action: a, fields: fl.text, ports: M.portEdges });
+  busy = false;
+  if (r.error) { M = JSON.parse(before); render(); toast(r.error); return false; }
+  hist.push(before); if (hist.length > 200) hist.shift(); fut = [];
+  let unknownSteal = null;
+  if (opts.unknownSteal) unknownSteal = { thief: actor, victim: action.b, r: r.stolen };
+  absorb(r.fields, fl.hands, unknownSteal);
+  M.winner = r.winner;
+  normalize(); save(); analysis = null; render(); scheduleAnalyze();
+  if (handWarning !== "") toast(`That didn't fit the cards I had tracked for ${who(handWarning)}; I adjusted their hand.`);
+  return true;
+}
+function actorOf(action) {
+  if (action.t === T.discard) return M.pl.findIndex((P) => P.discardNeed > 0);
+  return M.cur;
+}
+function moveCost(a) {
+  if (a.t === T.road) return M.freeRoads ? null : COST.road;
+  if (a.t === T.settle) return COST.settle;
+  if (a.t === T.city) return COST.city;
+  if (a.t === T.buydev) return COST.dev;
+  if (a.t === T.trade) return a.give;
+  if (a.t === T.discard) return a.give;
+  if (a.t === T.maritime) { const c = [0, 0, 0, 0, 0]; c[a.a] = ratioOf(M.cur, a.a); return c; }
+  return null;
+}
+function ratioOf(p, r) {
+  let best = 4;
+  M.portEdges.forEach((e, i) => {
+    const [a, b] = topo.edges[e];
+    const owns = [a, b].some((v) => M.vOwn[v] && (M.vOwn[v] & 7) - 1 === p);
+    if (!owns) return;
+    if (M.portType[i] === 5) best = Math.min(best, 3);
+    else if (M.portType[i] === r) best = 2;
+  });
+  return best;
+}
+
+function scheduleAnalyze() {
+  clearTimeout(analyzeTimer);
+  if ($("optAuto").checked) analyzeTimer = setTimeout(() => analyze(), 250);
+}
+let analyzeSeq = 0;
+const choiceKey = (c) => [c.t, c.a, c.b, c.c, ...c.give, ...c.get].join(",");
+// run the engine on each of the most likely possibilities for the hidden cards and average the
+// results by their probability (a move missing in some possibilities is averaged over the rest)
+async function analyzeWorlds(make) {
+  const ws = topWorlds();
+  const wsum = ws.reduce((a, x) => a + x.w, 0);
+  const results = await Promise.all(ws.map((x) => make(x.h, ws.length)));
+  const bad = results.find((r) => r.error);
+  if (bad) return bad;
+  return { results, weights: ws.map((x) => x.w / wsum), worlds: ws.length };
+}
+async function analyze() {
+  const model = M;
+  if (!model || model.phase === PH.over) return;
+  const seq = ++analyzeSeq, key = fields().text;
+  $("advice").innerHTML = `<span class="muted">Thinking...</span>`;
+  const budget = +$("optBudget").value;
+  const out = await analyzeWorlds((hands, k) => api("analyze", { budget: Math.max(400, Math.round(budget / k)), fields: fields({ hands }).text, ports: M.portEdges, net: $("optNet").value }));
+  if (seq !== analyzeSeq) return;
+  if (out.error) { $("advice").innerHTML = `<span class="muted">${out.error}</span>`; return; }
+  const acc = new Map(), win = Array(model.np).fill(0), mine = Array(model.np).fill(0);
+  out.results.forEach((r, i) => {
+    const w = out.weights[i];
+    r.win.forEach((x, p) => (win[p] += w * x));
+    (r.mine || r.win).forEach((x, p) => (mine[p] += w * x));
+    for (const c of r.choices) {
+      const k = choiceKey(c);
+      const e = acc.get(k) || { c, w: 0, win: Array(model.np).fill(0) };
+      e.w += w; c.win.forEach((x, p) => (e.win[p] += w * x));
+      acc.set(k, e);
+    }
+  });
+  const d = out.results[0].decider;
+  const choices = [...acc.values()].map((e) => ({ ...e.c, win: e.win.map((x) => x / e.w) }))
+    .sort((a, b) => b.win[d] - a.win[d]);
+  analysis = { decider: d, phase: out.results[0].phase, win, mine, choices, worlds: out.worlds, key };
+  selChoice = 0;
+  renderAdvice(); renderBoard();
+}
+
+// ------------------------------------------------------------- descriptions
+const vxy = (v) => [topo.verts[v][0] * KX, topo.verts[v][1] * KY];
+const pips = (n) => (n >= 2 && n <= 12 && n !== 7 ? 6 - Math.abs(7 - n) : 0);
+const resList = (arr) => arr.map((n, r) => (n ? `${n} ${RES[r]}` : "")).filter(Boolean).join(" + ") || "nothing";
+function hexName(h) { return M.hexRes[h] === 5 ? "the desert" : `the ${M.hexNum[h] ? M.hexNum[h] + " " : ""}${RES[M.hexRes[h]]}`; }
+function spotName(v) {
+  const hs = [];
+  topo.hexes.forEach((hx, h) => { if (hx.verts.includes(v) && M.hexRes[h] !== 5) hs.push(`${M.hexNum[h] || ""} ${RES[M.hexRes[h]]}`.trim()); });
+  const port = M.portEdges.findIndex((e) => topo.edges[e].includes(v));
+  if (port >= 0) hs.push(M.portType[port] === 5 ? "3:1 harbour" : `${RES[M.portType[port]]} harbour`);
+  return hs.join(" / ") || "the coast";
+}
+// a road is named by its far end: the corner away from the builder's own pieces
+function edgeName(e, p) {
+  const [a, b] = topo.edges[e];
+  const touches = (v) => (M.vOwn[v] && (M.vOwn[v] & 7) - 1 === p) || topo.edges.some((ev, k) => k !== e && M.eOwn[k] === p + 1 && ev.includes(v));
+  const far = touches(a) && !touches(b) ? b : touches(b) && !touches(a) ? a : null;
+  return far === null ? `between ${spotName(a)} and ${spotName(b)}` : `toward ${spotName(far)}`;
+}
+const who = (p) => (p === M.me ? "you" : M.names[p]);
+function describe(c) {
+  switch (c.t) {
+    case T.setup_settle: return `Settle at ${spotName(c.a)}`;
+    case T.setup_road: case T.road: case T.freeroad: return `Road ${edgeName(c.a, analysis ? analysis.decider : M.cur)}`;
+    case T.roll: return "Roll the dice";
+    case T.knight: return c.a !== undefined && c.a !== 0 && analysis && analysis.phase === PH.preroll
+      ? `Knight first: robber to ${hexName(c.a)}${c.b !== NONE ? `, steal from ${who(c.b)}` : ""}` : "Play a knight";
+    case T.roadbuild: return "Play Road Building";
+    case T.yop: return `Year of Plenty: ${RES[c.a]} + ${RES[c.b]}`;
+    case T.mono: return `Monopoly on ${RES[c.a]}`;
+    case T.discard: return `Discard ${resList(c.give)}`;
+    case T.robber: return `Robber to ${hexName(c.a)}${c.b !== NONE ? `, steal from ${who(c.b)}` : ""}`;
+    case T.settle: return `Settlement at ${spotName(c.a)}`;
+    case T.city: return `City at ${spotName(c.a)}`;
+    case T.buydev: return "Buy a development card";
+    case T.maritime: return `Bank: ${ratioOf(M.cur, c.a)} ${RES[c.a]} for 1 ${RES[c.b]}`;
+    case T.trade: return `Offer ${who(c.c)}: ${resList(c.give)} for ${resList(c.get)}`;
+    case T.end: return "End the turn";
+  }
+  return `move ${c.t}`;
+}
+
+// ------------------------------------------------------------- rendering
+function render() {
+  if (!M || !topo) return;
+  renderBoard(); renderAdvice(); renderRecord(); renderHands(); renderTurn(); renderOffer(); renderBoardEdit(); renderToolbar();
+  $("status").innerHTML = statusText();
+}
+function statusText() {
+  if (M.winner >= 0) return `<b>${who(M.winner)} won.</b>`;
+  const R = rulesOf(), custom = R.vp !== 10 || R.discard !== 7 || R.friendly || R.balanced;
+  return statusLine() + (custom ? ` <span class="muted">· rules: first to ${R.vp}, discard above ${R.discard}${R.friendly ? ", friendly robber" : ""}${R.balanced ? ", balanced dice" : ""}</span>` : "");
+}
+function statusLine() {
+  const d = M.phase === PH.discard ? M.pl.findIndex((P) => P.discardNeed > 0) : M.cur;
+  const sw = `<span class="sw" style="background:${COLORS[M.cols[d]]}"></span>`;
+  let s = `${sw} <b>${who(d)}</b>: ${PH_LABEL[M.phase]}`;
+  if (M.phase === PH.setup_settle || M.phase === PH.setup_road) s += " (click the board to record each placement)";
+  if (tool && tool.startsWith("edit")) s += ` <span class="muted">| editing: ${toolLabel()}</span>`;
+  return s;
+}
+function toolLabel() {
+  if (tool === "edit-hex") return "click a hex to set terrain and number";
+  if (tool === "edit-port") return movingPort >= 0 ? "click a coastal edge to move the harbour there" : "click a harbour to set its type or move it";
+  if (tool === "edit-robber") return "click a hex to put the robber there (this only moves it: to record a steal, use \"record a steal\")";
+  if (tool && tool.startsWith("edit-piece")) return `click to place or remove ${tool.split(":")[1]}s for ${M.names[toolPlayer]}`;
+  if (tool === "edit-erase") return "click a settlement, city or road to remove it";
+  return "";
+}
+
+function renderBoard() {
+  const svg = $("board");
+  if (!topo || !M) return;
+  svg.setAttribute("viewBox", `${-6.4 * KX} ${-10.4 * KY} ${12.8 * KX} ${20.8 * KY}`);
+  const parts = [];
+  const sea = [];
+  for (let k = 0; k < 6; k += 1) { const ang = Math.PI / 180 * (60 * k); sea.push(`${Math.cos(ang) * 5.2 * S},${Math.sin(ang) * 5.2 * S}`); }
+  parts.push(`<polygon points="${sea.join(" ")}" fill="#1f4f6e" stroke="#163a52" stroke-width="10" stroke-linejoin="round"/>`);
+  const sel = analysis && analysis.choices[selChoice];
+  topo.hexes.forEach((h, i) => {
+    const pts = h.verts.map((v) => vxy(v).join(",")).join(" ");
+    const cx = h.x * KX, cy = h.y * KY, r = M.hexRes[i];
+    parts.push(`<polygon class="hit" data-k="h" data-i="${i}" points="${pts}" fill="${RES_COLOR[r]}" stroke="#16293a" stroke-width="3"/>`);
+    parts.push(`<text x="${cx}" y="${cy - S * 0.52}" text-anchor="middle" font-size="11" fill="#0008" font-weight="700" pointer-events="none">${RES[r].toUpperCase()}</text>`);
+    const n = M.hexNum[i];
+    if (n) {
+      const red = n === 6 || n === 8;
+      parts.push(`<circle cx="${cx}" cy="${cy}" r="${S * 0.3}" fill="#f6efdc" stroke="#3b3326" stroke-width="1.5" pointer-events="none"/>`);
+      parts.push(`<text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="${red ? 21 : 18}" font-weight="800" fill="${red ? "#b91c1c" : "#222"}" pointer-events="none">${n}</text>`);
+      const p = pips(n);
+      for (let k = 0; k < p; k += 1) parts.push(`<circle cx="${cx + (k - (p - 1) / 2) * 4.2}" cy="${cy + 12}" r="1.6" fill="${red ? "#b91c1c" : "#222"}" pointer-events="none"/>`);
+    } else if (r !== 5 && tool === "edit-hex") {
+      parts.push(`<text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="16" fill="#0009" pointer-events="none">?</text>`);
+    }
+    if (M.robber === i) parts.push(`<g pointer-events="none" transform="translate(${cx + S * 0.38},${cy - S * 0.18})"><ellipse cx="0" cy="14" rx="10" ry="4" fill="#0006"/><path d="M -8 14 Q -9 -2 0 -4 Q 9 -2 8 14 Z" fill="#2b2b2b" stroke="#000"/><circle cx="0" cy="-9" r="6" fill="#2b2b2b" stroke="#000"/></g>`);
+    if (pickHex === i) parts.push(`<polygon points="${pts}" fill="none" stroke="#fff" stroke-width="5" pointer-events="none"/>`);
+    if (sel && ((sel.t === T.robber) || (sel.t === T.knight && analysis.phase === PH.preroll)) && sel.a === i)
+      parts.push(`<polygon class="hl" points="${pts}" fill="#fff5" stroke="#fff" stroke-width="5" pointer-events="none"/>`);
+  });
+  // coastal edges (harbour editing)
+  if (tool === "edit-port") topo.coast.forEach((e) => {
+    const [ax, ay] = vxy(topo.edges[e][0]), [bx, by] = vxy(topo.edges[e][1]);
+    parts.push(`<line class="hit" data-k="c" data-i="${e}" x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#fff6" stroke-width="12" stroke-linecap="round"/>`);
+  });
+  M.portEdges.forEach((e, i) => {
+    const [ax, ay] = vxy(topo.edges[e][0]), [bx, by] = vxy(topo.edges[e][1]);
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, len = Math.hypot(mx, my);
+    const ox = mx + (mx / len) * S * 0.62, oy = my + (my / len) * S * 0.62;
+    const t = M.portType[i], col = t === 5 ? "#f6efdc" : RES_COLOR[t];
+    parts.push(`<line x1="${ax}" y1="${ay}" x2="${ox}" y2="${oy}" stroke="#d6c7a1" stroke-width="3"/><line x1="${bx}" y1="${by}" x2="${ox}" y2="${oy}" stroke="#d6c7a1" stroke-width="3"/>`);
+    parts.push(`<circle class="hit" data-k="p" data-i="${i}" cx="${ox}" cy="${oy}" r="17" fill="${col}" stroke="${movingPort === i ? "#fff" : "#16293a"}" stroke-width="${movingPort === i ? 4 : 2}"/>`);
+    parts.push(`<text x="${ox}" y="${oy + 4}" text-anchor="middle" font-size="12" font-weight="800" fill="#111" pointer-events="none">${t === 5 ? "3:1" : "2:1"}</text>`);
+  });
+  topo.edges.forEach((ev, e) => {
+    const o = M.eOwn[e];
+    const [ax, ay] = vxy(ev[0]), [bx, by] = vxy(ev[1]);
+    const sx = ax + (bx - ax) * 0.14, sy = ay + (by - ay) * 0.14, tx = bx + (ax - bx) * 0.14, ty = by + (ay - by) * 0.14;
+    if (o) parts.push(`<line x1="${sx}" y1="${sy}" x2="${tx}" y2="${ty}" stroke="${edgeOf(o - 1)}" stroke-width="11" stroke-linecap="round"/><line x1="${sx}" y1="${sy}" x2="${tx}" y2="${ty}" stroke="${COLORS[M.cols[o - 1]]}" stroke-width="7" stroke-linecap="round"/>`);
+    const hl = sel && (((sel.t === T.road || sel.t === T.setup_road || sel.t === T.freeroad) && sel.a === e) || (sel.t === T.setup_settle && sel.b === e));
+    if (hl) parts.push(`<line class="hl" x1="${sx}" y1="${sy}" x2="${tx}" y2="${ty}" stroke="#fff" stroke-width="10" stroke-linecap="round" pointer-events="none"/>`);
+    parts.push(`<line class="hit" data-k="e" data-i="${e}" x1="${sx}" y1="${sy}" x2="${tx}" y2="${ty}" stroke="transparent" stroke-width="14" stroke-linecap="round"/>`);
+  });
+  topo.verts.forEach((_, v) => {
+    const o = M.vOwn[v];
+    const [x, y] = vxy(v);
+    if (o) {
+      const p = (o & 7) - 1, city = (o & 8) !== 0;
+      const shape = city ? "M -15 10 L 15 10 L 15 -4 L 3 -4 L 3 -11 L -5 -18 L -15 -11 Z" : "M -10 8 L 10 8 L 10 -3 L 0 -12 L -10 -3 Z";
+      parts.push(`<path transform="translate(${x},${y})" d="${shape}" fill="${COLORS[M.cols[p]]}" stroke="${edgeOf(p)}" stroke-width="2.2" stroke-linejoin="round" pointer-events="none"/>`);
+    }
+    const hl = sel && (sel.t === T.setup_settle || sel.t === T.settle || sel.t === T.city) && sel.a === v;
+    if (hl) parts.push(`<circle class="hl" cx="${x}" cy="${y}" r="14" fill="#fff" stroke="#111" stroke-width="2" pointer-events="none"/>`);
+    parts.push(`<circle class="hit" data-k="v" data-i="${v}" cx="${x}" cy="${y}" r="12" fill="transparent"/>`);
+  });
+  svg.innerHTML = parts.join("");
+}
+
+function renderAdvice() {
+  const box = $("advice");
+  if (!analysis) { if (!busy && !$("optAuto").checked) box.innerHTML = `<span class="muted">Press Suggest.</span>`; return; }
+  const d = analysis.decider;
+  let html = "";
+  const missing = M.hexRes.filter((r, h) => r !== 5 && !M.hexNum[h]).length;
+  if (missing) html += `<div class="muted" style="color:#f59e0b">${missing} hex${missing > 1 ? "es have" : " has"} no number yet: the advice is only as good as the board.</div>`;
+  // the bars: everyone's chances from your seat, whoever's turn it is (so they don't jump
+  // between points of view); the moves below: the options of whoever acts now, as they judge them
+  html += `<div class="muted">Win chances from your seat${d >= 0 && d !== M.me ? `, if ${who(d)} plays their best` : ""}${analysis.worlds > 1 ? ` (averaged over the ${analysis.worlds} likeliest hands for the cards you couldn't see)` : ""}:</div>`;
+  html += "<div style='margin:4px 0 8px'>";
+  for (let p = 0; p < M.np; p += 1) {
+    const w = (analysis.mine || analysis.win)[p] * 100;
+    html += `<div class="wbar"><span><span class="sw" style="background:${COLORS[M.cols[p]]}"></span> ${who(p)}</span><div class="bar"><div style="width:${w.toFixed(1)}%;background:${M.cols[p] === "black" ? "#5b6472" : COLORS[M.cols[p]]}"></div></div><span style="text-align:right">${w.toFixed(1)}%</span></div>`;
+  }
+  html += "</div>";
+  if (d >= 0) html += `<div class="muted">Moves for <b>${who(d)}</b>${d !== M.me ? ` (their chances as they would judge them)` : ""}:</div>`;
+  const ch = analysis.choices;
+  if (!ch.length) html += `<span class="muted">No moves to choose between.</span>`;
+  // offers to other players get their own list: they only happen if the other player agrees
+  const refused = new Set((M.refused || []).filter((k) => k.startsWith(refusedPrefix())));
+  const moves = [], offers = [];
+  ch.forEach((c, i) => {
+    if (c.t !== T.trade) moves.push(i);
+    else if (!refused.has(refusedPrefix() + choiceKey(c))) offers.push(i);
+  });
+  if (!ch[selChoice] || (ch[selChoice].t === T.trade && !offers.includes(selChoice))) selChoice = moves.length ? moves[0] : offers[0] || 0;
+  const best = moves.length ? ch[moves[0]].win[d] : 0;
+  const row = (i, n, extra) => {
+    const c = ch[i];
+    const delta = 100 * (c.win[d] - best);
+    return `<div class="choice ${i === selChoice ? "sel" : ""}" data-ch="${i}"><span>${n}. ${describe(c)}${extra || ""}</span><span class="pct">${(c.win[d] * 100).toFixed(1)}%</span><span class="delta">${Math.abs(delta) < 0.05 && c.t !== T.trade ? "best" : (delta > 0 ? "+" : "") + delta.toFixed(1)}</span></div>`;
+  };
+  if (moves.length) {
+    html += `<div class="muted" style="margin-top:4px">Moves (${moves.length}):</div><div class="scrollList">`;
+    moves.forEach((i, n) => (html += row(i, n + 1)));
+    html += `</div>`;
+  }
+  if (offers.length) {
+    html += `<div class="muted" style="margin-top:8px">Offers worth making (win chance if they accept; the difference is to the best move):</div><div class="scrollList" style="max-height:190px">`;
+    offers.forEach((i, n) => (html += row(i, n + 1, ` <button class="mini" data-refused="${i}" title="they said no: hide it for this turn">refused</button>`)));
+    html += `</div>`;
+  } else if (refused.size) html += `<div class="muted" style="margin-top:6px">${refused.size} offer${refused.size > 1 ? "s" : ""} marked refused this turn. <button class="mini" id="unrefuse">show again</button></div>`;
+  if (ch.length) html += `<div class="row"><button class="primary" id="btnDoIt">Do it: ${describe(ch[selChoice])}</button></div><div class="muted">records it on the board${ch[selChoice].t === T.trade ? " (the offer was accepted)" : ""}</div>`;
+  box.innerHTML = html;
+  box.querySelectorAll("[data-ch]").forEach((el) => (el.onclick = (ev) => {
+    if (ev.target.closest("[data-refused]")) return;
+    selChoice = +el.dataset.ch; renderAdvice(); renderBoard();
+  }));
+  box.querySelectorAll("[data-refused]").forEach((b) => (b.onclick = () => {
+    const c = ch[+b.dataset.refused];
+    M.refused = (M.refused || []).filter((k) => k.startsWith(refusedPrefix()));
+    M.refused.push(refusedPrefix() + choiceKey(c));
+    save(); renderAdvice(); renderBoard();
+  }));
+  if ($("unrefuse")) $("unrefuse").onclick = () => { M.refused = []; save(); renderAdvice(); };
+  if ($("btnDoIt")) $("btnDoIt").onclick = () => doChoice(ch[selChoice]);
+}
+// refused offers are remembered for the turn they were made in
+const refusedPrefix = () => `${M.turn}:${M.cur}:`;
+
+async function doChoice(c) {
+  if (c.t === T.setup_settle) {
+    if (await applyMove({ t: T.setup_settle, a: c.a })) await applyMove({ t: T.setup_road, a: c.b });
+    return;
+  }
+  if (c.t === T.knight && analysis.phase === PH.preroll) {
+    if (!(await applyMove({ t: T.knight }))) return;
+    return robberMove(c.a, c.b);
+  }
+  if (c.t === T.robber) return robberMove(c.a, c.b);
+  if (c.t === T.roll) return askRoll();
+  if (c.t === T.buydev) return buyDev();
+  await applyMove(c);
+}
+
+// ------------------------------------------------------------- recording
+function renderRecord() {
+  const box = $("record");
+  let html = "";
+  const cur = M.cur, ph = M.phase;
+  const mine = cur === M.me;
+  if (M.winner >= 0) html = `<b>${who(M.winner)} won.</b>`;
+  else if (ph === PH.setup_settle || ph === PH.setup_road) html = `<div class="muted">Click a corner, then an edge next to it, for each placement in turn order. The second settlement's starting cards are added automatically.</div>`;
+  else if (ph === PH.preroll) {
+    html = `<div>Dice total rolled:</div><div class="row">` + [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<button class="mini" data-roll="${n}">${n}</button>`).join("") + `</div>`;
+    html += `<div class="row"><button class="mini" id="rKnight">${who(cur)} played a knight first</button></div>`;
+  } else if (ph === PH.discard) {
+    const p = M.pl.findIndex((P) => P.discardNeed > 0);
+    html = `<div>${who(p)} must discard ${M.pl[p].discardNeed}.</div><div class="row"><button class="mini" id="rDiscard">Record the discard</button>` +
+      (publicVP(p) <= 2 ? `<button class="mini" id="rNoDiscard" title="for tables playing the friendly robber rule">no discard (friendly robber: ${publicVP(p)} points)</button>` : "") + `</div>`;
+  } else if (ph === PH.robber) html = `<div class="muted">Click the hex the robber moved to.</div>`;
+  else if (ph === PH.roadbuild) html = `<div class="muted">Click the edge for each free road (${M.freeRoads} left).</div><div class="row"><button class="mini" id="rStopRB">no more free roads</button></div>`;
+  else if (ph === PH.main) {
+    html = `<div class="row">${who(cur)} builds: ` +
+      ["road", "settle", "city"].map((k) => `<button class="mini ${tool === "rec-" + k ? "on" : ""}" data-rec="${k}">${k === "settle" ? "settlement" : k}</button>`).join("") +
+      `<button class="mini" id="rDev">buys a dev card</button></div>`;
+    html += `<div class="row">plays: <button class="mini" id="rpKnight">knight</button><button class="mini" id="rpRB">road building</button><button class="mini" id="rpYOP">year of plenty</button><button class="mini" id="rpMono">monopoly</button></div>`;
+    html += `<div class="row"><button class="mini" id="rBank">bank / harbour trade</button><button class="mini" id="rTrade">trade with a player</button><button class="primary mini" id="rEnd">end turn</button></div>`;
+  }
+  if (M.winner < 0 && ph !== PH.setup_settle && ph !== PH.setup_road)
+    html += `<div class="row"><button class="mini" id="rSteal">record a steal</button><span class="muted">a card taken that wasn't recorded with the robber</span></div>`;
+  box.innerHTML = html;
+  box.querySelectorAll("[data-roll]").forEach((b) => (b.onclick = () => recordRoll(+b.dataset.roll)));
+  box.querySelectorAll("[data-rec]").forEach((b) => (b.onclick = () => { tool = tool === "rec-" + b.dataset.rec ? null : "rec-" + b.dataset.rec; render(); }));
+  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+  on("rKnight", async () => { if (await applyMove({ t: T.knight })) toast("now click the hex the robber moved to", true); });
+  on("rDiscard", recordDiscard);
+  on("rNoDiscard", () => commit(() => { M.pl[M.pl.findIndex((P) => P.discardNeed > 0)].discardNeed = 0; }));
+  on("rSteal", stealDialog);
+  on("rStopRB", () => commit(() => { M.freeRoads = 0; M.phase = M.rolled ? PH.main : PH.preroll; }));
+  on("rDev", buyDev);
+  on("rpKnight", async () => { if (await applyMove({ t: T.knight })) toast("now click the hex the robber moved to", true); });
+  on("rpRB", () => applyMove({ t: T.roadbuild }));
+  on("rpYOP", () => pickResources(2, "Year of Plenty: which two?", (rs) => applyMove({ t: T.yop, a: Math.min(...rs), b: Math.max(...rs) })));
+  on("rpMono", () => pickResources(1, "Monopoly on which resource?", (rs) => recordMonopoly(rs[0])));
+  on("rBank", bankTradeDialog);
+  on("rTrade", playerTradeDialog);
+  on("rEnd", () => { tool = null; applyMove({ t: T.end }); });
+}
+
+function askRoll() {
+  openModal(`<h2>What did ${who(M.cur)} roll?</h2><div class="row">` + [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<button data-r="${n}">${n}</button>`).join("") + `</div><div class="row"><button id="mClose">cancel</button></div>`);
+  document.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { closeModal(); recordRoll(+b.dataset.r); }));
+  $("mClose").onclick = closeModal;
+}
+async function recordRoll(n) {
+  if (!(await applyMove({ t: T.roll, b: n }))) return;
+  if (n === 7) {
+    // the engine worked out who has more than 7 cards; unknown cards count too
+    if (M.phase === PH.discard) toast("a 7: record the discards, then the robber", true);
+    else toast("a 7: click the hex the robber moved to", true);
+  }
+}
+
+function robberMove(h, victim) {
+  // every opponent with a building on the hex can be robbed: the hand tracked for them may be
+  // empty only because some of their cards were never entered
+  const victims = [];
+  topo.hexes[h].verts.forEach((v) => { const o = M.vOwn[v]; if (o) { const p = (o & 7) - 1; if (p !== M.cur && !victims.includes(p)) victims.push(p); } });
+  const finish = (vic) => {
+    if (vic === NONE) return applyMove({ t: T.robber, a: h, b: NONE });
+    // a card was stolen, so they had one: if we tracked none, one was missed
+    const missed = () => { if (handSize(vic) === 0) addUnknownCard(vic); };
+    const unseen = () => applyMove({ t: T.robber, a: h, b: vic, c: 255 }, { unknownSteal: true, prepare: missed });
+    if (vic !== M.me && M.cur !== M.me) return unseen();
+    const victimHand = expectedHand(vic), empty = handSize(vic) === 0;
+    openModal(`<h2>Which card was stolen from ${who(vic)}?</h2><div class="row">` +
+      [0, 1, 2, 3, 4].map((r) => `<button data-st="${r}" ${victimHand[r] > 0 || empty ? "" : "disabled"} style="border-color:${RES_COLOR[r]}">${RES[r]}</button>`).join("") +
+      `<button data-st="-1">didn't see it</button></div>` +
+      (empty ? `<div class="muted">I had no cards tracked for ${who(vic)}; the card is added to what I know of their hand first.</div>` : ""));
+    document.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => {
+      closeModal();
+      const r = +b.dataset.st;
+      if (r < 0) return unseen();
+      const one = [0, 0, 0, 0, 0]; one[r] = 1;
+      applyMove({ t: T.robber, a: h, b: vic, c: r }, { prepare: () => requireCards(vic, one) });
+    }));
+  };
+  if (victim !== undefined) return finish(victim);
+  if (!victims.length) { toast("nobody to rob there"); return finish(NONE); }
+  const cards = (p) => { const n = handSize(p); return n ? `${n} card${n > 1 ? "s" : ""}` : "no cards that I know of"; };
+  openModal(`<h2>Robber on ${hexName(h)}: steal from?</h2><div class="row">` + victims.map((p) => `<button data-v="${p}">${who(p)} <span class="muted">(${cards(p)})</span></button>`).join("") + `<button data-v="${NONE}">nobody</button></div>`);
+  document.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => { closeModal(); finish(+b.dataset.v); }));
+}
+
+// a card taken that wasn't recorded with the robber (or recorded wrong): moves it between hands only
+function stealDialog() {
+  let thief = M.cur, victim = M.cur === 0 ? 1 : 0;
+  const draw = () => {
+    const n = handSize(victim);
+    openModal(`<h2>Record a steal</h2>
+      <div class="row">Thief: ${M.names.map((_, p) => `<button class="mini ${p === thief ? "on" : ""}" data-th="${p}">${who(p)}</button>`).join("")}</div>
+      <div class="row">Robbed: ${M.names.map((_, p) => (p === thief ? "" : `<button class="mini ${p === victim ? "on" : ""}" data-vi="${p}">${who(p)}</button>`)).join("")}</div>
+      <div class="row">Card: ${[0, 1, 2, 3, 4].map((r) => `<button data-sc="${r}" style="border-color:${RES_COLOR[r]}">${RES[r]}</button>`).join("")}<button data-sc="-1">didn't see it</button></div>
+      <div class="muted">${who(victim)} has ${n ? n + " card" + (n > 1 ? "s" : "") : "no cards that I know of (one is added)"}. This moves a card between hands; it doesn't move the robber (the "robber" tool in the board editor does that).</div>
+      <div class="row"><button id="mClose">cancel</button></div>`);
+    document.querySelectorAll("[data-th]").forEach((b) => (b.onclick = () => { thief = +b.dataset.th; if (victim === thief) victim = (thief + 1) % M.np; draw(); }));
+    document.querySelectorAll("[data-vi]").forEach((b) => (b.onclick = () => { victim = +b.dataset.vi; draw(); }));
+    document.querySelectorAll("[data-sc]").forEach((b) => (b.onclick = () => {
+      closeModal();
+      const r = +b.dataset.sc;
+      commit(() => {
+        if (r < 0) { if (handSize(victim) === 0) addUnknownCard(victim); stealUnknown(thief, victim); return; }
+        const one = [0, 0, 0, 0, 0]; one[r] = 1;
+        requireCards(victim, one);
+        changeHand(victim, one.map((x) => -x));
+        changeHand(thief, one);
+      });
+    }));
+    $("mClose").onclick = closeModal;
+  };
+  draw();
+}
+
+function recordDiscard() {
+  const p = M.pl.findIndex((P) => P.discardNeed > 0);
+  const need = M.pl[p].discardNeed;
+  const pick = [0, 0, 0, 0, 0];
+  const g = M.worlds[0].h[p];
+  const sugg = analysis && analysis.decider === p && analysis.choices[0] && analysis.choices[0].t === T.discard ? analysis.choices[0].give : null;
+  const draw = () => {
+    const tot = pick.reduce((a, b) => a + b, 0);
+    let h = `<h2>${who(p)} discards ${need} (they are shown face up)</h2><table class="hands">`;
+    for (let r = 0; r < 5; r += 1) h += `<tr><td style="color:${RES_COLOR[r]};text-align:left">${RES[r]}${isOpp(p) ? "" : ` (${g[r]})`}</td><td><span class="cnt"><button data-m="${r}">-</button><b>${pick[r]}</b><button data-p="${r}">+</button></span></td></tr>`;
+    h += `</table><div class="row"><button class="primary" id="dGo" ${tot === need ? "" : "disabled"}>Record (${tot}/${need})</button>${sugg ? `<button id="dSug">use the suggestion</button>` : ""}<button id="mClose">cancel</button></div>`;
+    openModal(h);
+    document.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { const r = +b.dataset.m; pick[r] = Math.max(0, pick[r] - 1); draw(); }));
+    document.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { const r = +b.dataset.p; if (pick.reduce((a, c) => a + c, 0) < need) pick[r] += 1; draw(); }));
+    $("dGo").onclick = () => { closeModal(); applyMove({ t: T.discard, give: pick.slice() }); };
+    if ($("dSug")) $("dSug").onclick = () => { closeModal(); applyMove({ t: T.discard, give: sugg.slice() }); };
+    $("mClose").onclick = closeModal;
+  };
+  draw();
+}
+
+function buyDev() {
+  if (isOpp(M.cur)) return applyMove({ t: T.buydev, c: 255 });
+  openModal(`<h2>Which card did you draw?</h2><div class="row">` + DEV.map((n, d) => `<button data-d="${d}">${n}</button>`).join("") + `</div><div class="row"><button id="mClose">cancel</button></div>`);
+  document.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { closeModal(); applyMove({ t: T.buydev, c: +b.dataset.d }); }));
+  $("mClose").onclick = closeModal;
+}
+
+function recordMonopoly(r) {
+  // every other player hands over all their cards of that type; unknown cards are resolved by the table
+  openModal(`<h2>Monopoly on ${RES[r]}: how many did each player hand over?</h2><table class="hands">` +
+    M.pl.map((P, p) => (p === M.cur ? "" : `<tr><td style="text-align:left">${who(p)}</td><td><input type="number" min="0" max="19" value="${Math.round(expectedHand(p)[r])}" data-mono="${p}"></td></tr>`)).join("") +
+    `</table><div class="row"><button class="primary" id="mGo">Record</button><button id="mClose">cancel</button></div>`);
+  $("mGo").onclick = async () => {
+    const taken = {};
+    document.querySelectorAll("[data-mono]").forEach((el) => (taken[+el.dataset.mono] = Math.max(0, +el.value || 0)));
+    closeModal();
+    // keep only the possibilities that match what each player handed over, then let the engine move the cards
+    for (const p in taken) setTypeCount(+p, r, taken[p]);
+    await applyMove({ t: T.mono, a: r });
+  };
+  $("mClose").onclick = closeModal;
+}
+
+// p holds exactly k cards of type r (seen at the table): rule out the rest, or adjust if nothing fits
+function setTypeCount(p, r, k) {
+  const ok = M.worlds.filter((x) => x.h[p][r] === k);
+  if (ok.length) { M.worlds = ok; tidyWorlds(); return; }
+  mapWorlds((x) => {
+    const h = x.h[p];
+    while (h[r] < k) { let o = -1; for (let q = 0; q < 5; q += 1) if (q !== r && h[q] > 0 && (o < 0 || h[q] > h[o])) o = q; if (o >= 0) h[o] -= 1; h[r] += 1; }
+    while (h[r] > k) { h[r] -= 1; }
+  });
+  tidyWorlds();
+}
+
+function bankTradeDialog() {
+  let give = -1;
+  const draw = () => {
+    let h = `<h2>${who(M.cur)} trades with the bank</h2><div>Gives:</div><div class="row">` +
+      [0, 1, 2, 3, 4].map((r) => `<button class="${give === r ? "on" : ""}" data-g="${r}" style="border-color:${RES_COLOR[r]}">${ratioOf(M.cur, r)} ${RES[r]}</button>`).join("") + `</div>`;
+    if (give >= 0) h += `<div style="margin-top:8px">Gets:</div><div class="row">` + [0, 1, 2, 3, 4].filter((r) => r !== give).map((r) => `<button data-t="${r}" style="border-color:${RES_COLOR[r]}">1 ${RES[r]}</button>`).join("") + `</div>`;
+    h += `<div class="row"><button id="mClose">cancel</button></div>`;
+    openModal(h);
+    document.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { give = +b.dataset.g; draw(); }));
+    document.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { closeModal(); applyMove({ t: T.maritime, a: give, b: +b.dataset.t }); }));
+    $("mClose").onclick = closeModal;
+  };
+  draw();
+}
+
+function playerTradeDialog() {
+  const g = [0, 0, 0, 0, 0], t = [0, 0, 0, 0, 0];
+  let partner = M.cur === 0 ? 1 : 0;
+  const draw = () => {
+    let h = `<h2>${who(M.cur)} trades with another player</h2><div class="row">Partner: ` +
+      M.names.map((n, p) => (p === M.cur ? "" : `<button class="${partner === p ? "on" : ""}" data-pp="${p}">${who(p)}</button>`)).join("") + `</div>`;
+    h += `<table class="hands"><tr><th></th><th>${who(M.cur)} gives</th><th>${who(M.cur)} gets</th></tr>`;
+    for (let r = 0; r < 5; r += 1) h += `<tr><td style="color:${RES_COLOR[r]};text-align:left">${RES[r]}</td><td><span class="cnt"><button data-gm="${r}">-</button><b>${g[r]}</b><button data-gp="${r}">+</button></span></td><td><span class="cnt"><button data-tm="${r}">-</button><b>${t[r]}</b><button data-tp="${r}">+</button></span></td></tr>`;
+    h += `</table><div class="row"><button class="primary" id="tGo">Record trade</button><button id="mClose">cancel</button></div>`;
+    openModal(h);
+    document.querySelectorAll("[data-pp]").forEach((b) => (b.onclick = () => { partner = +b.dataset.pp; draw(); }));
+    const bump = (arr, r, d) => { arr[r] = Math.max(0, arr[r] + d); draw(); };
+    document.querySelectorAll("[data-gm]").forEach((b) => (b.onclick = () => bump(g, +b.dataset.gm, -1)));
+    document.querySelectorAll("[data-gp]").forEach((b) => (b.onclick = () => bump(g, +b.dataset.gp, 1)));
+    document.querySelectorAll("[data-tm]").forEach((b) => (b.onclick = () => bump(t, +b.dataset.tm, -1)));
+    document.querySelectorAll("[data-tp]").forEach((b) => (b.onclick = () => bump(t, +b.dataset.tp, 1)));
+    $("tGo").onclick = () => { closeModal(); applyMove({ t: T.trade, c: partner, give: g.slice(), get: t.slice() }); };
+    $("mClose").onclick = closeModal;
+  };
+  draw();
+}
+
+function pickResources(count, title, done) {
+  const chosen = [];
+  const draw = () => {
+    let h = `<h2>${title}</h2><div class="row">` + [0, 1, 2, 3, 4].map((r) => `<button data-pr="${r}" style="border-color:${RES_COLOR[r]}">${RES[r]}</button>`).join("");
+    h += `</div><p>Chosen: ${chosen.map((r) => RES[r]).join(" + ") || "none"}</p><div class="row"><button id="mClose">cancel</button></div>`;
+    openModal(h);
+    document.querySelectorAll("[data-pr]").forEach((b) => (b.onclick = () => { chosen.push(+b.dataset.pr); if (chosen.length === count) { closeModal(); done(chosen); } else draw(); }));
+    $("mClose").onclick = closeModal;
+  };
+  draw();
+}
+
+// ------------------------------------------------------------- board clicks
+$("board").addEventListener("click", (ev) => {
+  const el = ev.target.closest("[data-k]");
+  if (!el || !M || busy) return;
+  const k = el.dataset.k, i = +el.dataset.i;
+  // editing tools
+  if (tool === "edit-hex" && k === "h") return hexPicker(i);
+  if (tool === "edit-robber" && k === "h") return commit(() => (M.robber = i));
+  if (tool === "edit-port") {
+    if (k === "p") return portPicker(i);
+    if ((k === "c" || (k === "e" && topo.coast.includes(i))) && movingPort >= 0) {
+      if (M.portEdges.includes(i)) return toast("there is a harbour there already");
+      const mp = movingPort; movingPort = -1; tool = null; return commit(() => (M.portEdges[mp] = i));
+    }
+    return;
+  }
+  // a harbour can be set at any time: click it
+  if (k === "p") return portPicker(i);
+  if (tool === "edit-erase") {
+    if (k === "v" && M.vOwn[i]) return commit(() => (M.vOwn[i] = 0));
+    if (k === "e" && M.eOwn[i]) return commit(() => (M.eOwn[i] = 0));
+    return;
+  }
+  if (tool && tool.startsWith("edit-piece")) {
+    const kind = tool.split(":")[1];
+    if (kind === "road" && k === "e") return commit(() => (M.eOwn[i] = M.eOwn[i] === toolPlayer + 1 ? 0 : toolPlayer + 1));
+    if ((kind === "settlement" || kind === "city") && k === "v") {
+      const want = (toolPlayer + 1) | (kind === "city" ? 8 : 0);
+      // clicking the same piece again takes it away; a city goes back to a settlement
+      return commit(() => (M.vOwn[i] = M.vOwn[i] !== want ? want : kind === "city" ? toolPlayer + 1 : 0));
+    }
+    return;
+  }
+  // recording by the rules
+  if (M.phase === PH.setup_settle && k === "v") return applyMove({ t: T.setup_settle, a: i });
+  if (M.phase === PH.setup_road && k === "e") return applyMove({ t: T.setup_road, a: i });
+  if (M.phase === PH.robber && k === "h") return robberMove(i);
+  if (M.phase === PH.roadbuild && k === "e") return applyMove({ t: T.freeroad, a: i });
+  if (M.phase === PH.main) {
+    if (tool === "rec-road" && k === "e") return applyMove({ t: T.road, a: i });
+    if (tool === "rec-settle" && k === "v") return applyMove({ t: T.settle, a: i });
+    if (tool === "rec-city" && k === "v") return applyMove({ t: T.city, a: i });
+  }
+});
+
+// coastal edges in order around the island, for shifting harbours along the coast
+let coastOrder = null;
+function coastRing() {
+  if (!coastOrder) {
+    const ang = (e) => { const [a, b] = topo.edges[e]; const [ax, ay] = vxy(a), [bx, by] = vxy(b); return Math.atan2(ay + by, ax + bx); };
+    coastOrder = topo.coast.slice().sort((x, y) => ang(x) - ang(y));
+  }
+  return coastOrder;
+}
+function shiftPort(i, dir) {
+  const ring = coastRing(), n = ring.length;
+  let pos = ring.indexOf(M.portEdges[i]);
+  for (let k = 0; k < n; k += 1) {
+    pos = (pos + dir + n) % n;
+    if (!M.portEdges.some((e, j) => j !== i && e === ring[pos])) break;
+  }
+  commit(() => (M.portEdges[i] = ring[pos]));
+}
+function shiftAllPorts(dir) {
+  const ring = coastRing(), n = ring.length;
+  commit(() => { M.portEdges = M.portEdges.map((e) => ring[(ring.indexOf(e) + dir + n) % n]); });
+}
+
+function portPicker(i) {
+  const types = [[5, "3:1 any"], [0, "2:1 wood"], [1, "2:1 brick"], [2, "2:1 sheep"], [3, "2:1 wheat"], [4, "2:1 ore"]];
+  openModal(`<h2>Harbour ${i + 1}</h2><div class="row">` +
+    types.map(([t, n]) => `<button class="${M.portType[i] === t ? "on" : ""}" data-pt="${t}" style="border-color:${t === 5 ? "#f6efdc" : RES_COLOR[t]}">${n}</button>`).join("") +
+    `</div><div class="row"><button id="ptLeft">&#9664; shift</button><button id="ptRight">shift &#9654;</button><button id="ptMove">move elsewhere</button><button id="mClose">done</button></div>
+    <div class="muted">"Shift" moves it one edge along the coast. "Move elsewhere": then click the coastal edge where it is on your board.</div>`);
+  $("ptLeft").onclick = () => { shiftPort(i, -1); portPicker(i); };
+  $("ptRight").onclick = () => { shiftPort(i, 1); portPicker(i); };
+  document.querySelectorAll("[data-pt]").forEach((b) => (b.onclick = () => { closeModal(); commit(() => (M.portType[i] = +b.dataset.pt)); }));
+  $("ptMove").onclick = () => { closeModal(); tool = "edit-port"; movingPort = i; render(); toast("click the coastal edge to move it to", true); };
+  $("mClose").onclick = () => { movingPort = -1; closeModal(); render(); };
+}
+
+function hexPicker(h) {
+  pickHex = h; renderBoard();
+  const draw = () => {
+    let html = `<h2>Hex: ${RES[M.hexRes[h]]}${M.hexNum[h] ? " " + M.hexNum[h] : ""}</h2><div class="row">` +
+      RES.map((n, r) => `<button class="${M.hexRes[h] === r ? "on" : ""}" data-hr="${r}" style="border-color:${RES_COLOR[r]}">${n}</button>`).join("") + `</div>`;
+    if (M.hexRes[h] !== 5) html += `<div class="row">Number: ` + [2, 3, 4, 5, 6, 8, 9, 10, 11, 12].map((n) => `<button class="${M.hexNum[h] === n ? "on" : ""}" data-hn="${n}">${n}</button>`).join("") + `</div>`;
+    html += `<div class="row"><button class="primary" id="hpNext">next hex</button><button id="mClose">done</button></div><div class="muted">Keys: w b s g o d for terrain, number keys for the number (1 then 0-2 for 10-12).</div>`;
+    openModal(html);
+    document.querySelectorAll("[data-hr]").forEach((b) => (b.onclick = () => { setHex(h, +b.dataset.hr, null); draw(); }));
+    document.querySelectorAll("[data-hn]").forEach((b) => (b.onclick = () => { setHex(h, null, +b.dataset.hn); draw(); }));
+    $("hpNext").onclick = () => { closeModal(); hexPicker((h + 1) % 19); };
+    $("mClose").onclick = () => { pickHex = -1; closeModal(); render(); scheduleAnalyze(); };
+  };
+  draw();
+  hexPicker.draw = draw; hexPicker.h = h;
+}
+function setHex(h, r, n) {
+  hist.push(snapshot()); fut = [];
+  if (r !== null) { M.hexRes[h] = r; if (r === 5) { M.hexNum[h] = 0; M.robber = h; } }
+  if (n !== null) M.hexNum[h] = n;
+  save(); analysis = null; renderBoard();
+}
+let numBuf = "";
+document.addEventListener("keydown", (ev) => {
+  if (ev.ctrlKey && ev.key === "z") { ev.preventDefault(); return undo(); }
+  if (ev.ctrlKey && ev.key === "y") { ev.preventDefault(); return redo(); }
+  if (pickHex < 0 || $("modal").style.display !== "flex") return;
+  const h = pickHex, keyRes = { w: 0, b: 1, s: 2, g: 3, o: 4, d: 5 };
+  if (ev.key in keyRes) { setHex(h, keyRes[ev.key], null); hexPicker.draw(); return; }
+  if (/^[0-9]$/.test(ev.key)) {
+    numBuf += ev.key;
+    const n = +numBuf;
+    if (numBuf === "1") return;
+    numBuf = "";
+    if (n >= 2 && n <= 12 && n !== 7) { setHex(h, null, n); hexPicker.draw(); }
+  }
+  if (ev.key === "Enter") { closeModal(); hexPicker((h + 1) % 19); }
+});
+
+// ------------------------------------------------------------- side panels
+function cntBox(val, attr) { return `<span class="cnt"><button ${attr}="-1">-</button><b>${val}</b><button ${attr}="1">+</button></span>`; }
+function renderHands() {
+  const box = $("hands");
+  let html = `<table class="hands"><tr><th></th>${[0, 1, 2, 3, 4].map((r) => `<th style="color:${RES_COLOR[r]}">${RES[r]}</th>`).join("")}<th title="cards in hand (* = not all types known)">cards</th><th>VP</th></tr>`;
+  M.pl.forEach((P, p) => {
+    html += `<tr class="${p === M.cur ? "curRow" : ""}"><td style="text-align:left;white-space:nowrap"><span class="sw pick" data-colp="${p}" title="change colour" style="background:${COLORS[M.cols[p]]}"></span> ${who(p)}</td>`;
+    const e = expectedHand(p), sure = isCertain(p);
+    for (let r = 0; r < 5; r += 1) {
+      const v = sure || Math.abs(e[r] - Math.round(e[r])) < 0.05 ? Math.round(e[r]) : e[r].toFixed(1);
+      html += `<td>${cntBox(v, `data-res="${p},${r}" data-d`)}</td>`;
+    }
+    html += `<td title="${sure ? "known exactly" : "possible hands:&#10;" + possibleHandsText(p)}">${cntBox(handSize(p) + (sure ? "" : "*"), `data-unk="${p}" data-d`)}</td><td><b>${totalVP(p)}</b>${M.lr === p ? " LR" : ""}${M.la === p ? " LA" : ""}</td></tr>`;
+  });
+  html += `</table><div class="muted">Decimals are expected counts where a card's type isn't certain (steals you didn't see); hover a card count marked * for the possible hands. +/- on a resource: cards you saw. +/- on the card count: a card of unknown type. Click a colour square to change that player's colour.</div>`;
+  // dev cards
+  html += `<details open><summary>Development cards and knights</summary><table class="hands">`;
+  M.pl.forEach((P, p) => {
+    html += `<tr><td style="text-align:left">${who(p)}</td><td>knights played ${cntBox(P.knights, `data-kn="${p}" data-d`)}</td><td>`;
+    if (isOpp(p)) html += `cards in hand ${cntBox(P.devCount, `data-dc="${p}" data-d`)}`;
+    html += `</td></tr>`;
+  });
+  html += `</table><div class="muted" style="margin-top:4px">Your cards (playable / bought this turn):</div><table class="hands">`;
+  const me = M.pl[M.me];
+  DEV.forEach((n, d) => { html += `<tr><td style="text-align:left">${n}</td><td>${cntBox(me.dev[d], `data-md="${d}" data-d`)}</td><td>${cntBox(me.devNew[d], `data-mn="${d}" data-d`)}</td></tr>`; });
+  html += `</table><div class="row muted">Played so far by anyone: Road Building ${cntBox(M.devPlayedOther[2], 'data-po="2" data-d')} Year of Plenty ${cntBox(M.devPlayedOther[3], 'data-po="3" data-d')} Monopoly ${cntBox(M.devPlayedOther[4], 'data-po="4" data-d')}</div></details>`;
+  box.innerHTML = html;
+  box.querySelectorAll("[data-colp]").forEach((el) => (el.onclick = () => colourDialog(+el.dataset.colp)));
+  box.querySelectorAll(".cnt button").forEach((b) => {
+    const attr = b.getAttributeNames().find((a) => a.startsWith("data-") && a !== "data-d");
+    const key = b.getAttribute(attr);
+    const d = +b.getAttribute("data-d");
+    b.onclick = () => commit(() => {
+      if (attr === "data-res") { const [p, r] = key.split(",").map(Number); const dl = [0, 0, 0, 0, 0]; dl[r] = d; changeHand(p, dl); handWarning = ""; }
+      if (attr === "data-unk") { if (d > 0) addUnknownCard(+key); else removeUnknownCard(+key); }
+      if (attr === "data-kn") M.pl[+key].knights = Math.max(0, M.pl[+key].knights + d);
+      if (attr === "data-dc") M.pl[+key].devCount = Math.max(0, M.pl[+key].devCount + d);
+      if (attr === "data-md") M.pl[M.me].dev[+key] = Math.max(0, M.pl[M.me].dev[+key] + d);
+      if (attr === "data-mn") M.pl[M.me].devNew[+key] = Math.max(0, M.pl[M.me].devNew[+key] + d);
+      if (attr === "data-po") M.devPlayedOther[+key] = Math.max(0, M.devPlayedOther[+key] + d);
+    });
+  });
+}
+
+function renderTurn() {
+  const box = $("turn");
+  let html = `<div class="row">Turn of <select id="tCur">${M.names.map((n, p) => `<option value="${p}" ${p === M.cur ? "selected" : ""}>${who(p)}</option>`).join("")}</select>
+    <select id="tPhase">${[PH.preroll, PH.main, PH.robber, PH.discard, PH.roadbuild, PH.setup_settle].map((ph) => `<option value="${ph}" ${ph === M.phase || (ph === PH.setup_settle && M.phase === PH.setup_road) ? "selected" : ""}>${PH_LABEL[ph]}</option>`).join("")}</select></div>`;
+  html += `<div class="row"><label><input type="checkbox" id="tDev" ${M.devPlayedThisTurn ? "checked" : ""}> a dev card was played this turn</label></div>`;
+  if (M.phase === PH.robber || M.phase === PH.discard) html += `<div class="row"><label><input type="checkbox" id="tRolled" ${M.rolled ? "checked" : ""}> the dice were rolled this turn (a 7, not a knight before the roll)</label></div>`;
+  if (M.phase === PH.discard) html += `<div class="row">Must discard: ${M.pl.map((P, p) => `${who(p)} <input type="number" min="0" max="20" value="${P.discardNeed}" data-dn="${p}">`).join(" ")}</div>`;
+  if (M.phase === PH.roadbuild) html += `<div class="row">Free roads left <input type="number" min="0" max="2" id="tFree" value="${M.freeRoads}"></div>`;
+  html += `<div class="row">Longest road <select id="tLR"><option value="auto">auto (${M.lr >= 0 ? who(M.lr) : "nobody"})</option>${M.names.map((n, p) => `<option value="${p}" ${!M.lrAuto && M.lr === p ? "selected" : ""}>${who(p)}</option>`).join("")}<option value="-1" ${!M.lrAuto && M.lr < 0 ? "selected" : ""}>nobody</option></select>
+    Largest army <select id="tLA"><option value="auto">auto (${M.la >= 0 ? who(M.la) : "nobody"})</option>${M.names.map((n, p) => `<option value="${p}" ${!M.laAuto && M.la === p ? "selected" : ""}>${who(p)}</option>`).join("")}<option value="-1" ${!M.laAuto && M.la < 0 ? "selected" : ""}>nobody</option></select></div>`;
+  html += `<div class="row muted">Turn number <input type="number" min="0" max="500" id="tTurn" value="${M.turn}"></div>`;
+  box.innerHTML = html;
+  $("tCur").onchange = (e) => commit(() => (M.cur = +e.target.value));
+  $("tPhase").onchange = (e) => commit(() => {
+    M.phase = +e.target.value;
+    if (M.phase === PH.main) M.rolled = true;
+    if (M.phase === PH.preroll) { M.rolled = false; M.devPlayedThisTurn = false; }
+    if (M.phase === PH.roadbuild && !M.freeRoads) M.freeRoads = 2;
+  });
+  $("tDev").onchange = (e) => commit(() => (M.devPlayedThisTurn = e.target.checked));
+  if ($("tRolled")) $("tRolled").onchange = (e) => commit(() => (M.rolled = e.target.checked));
+  box.querySelectorAll("[data-dn]").forEach((el) => (el.onchange = () => commit(() => (M.pl[+el.dataset.dn].discardNeed = Math.max(0, +el.value || 0)))));
+  if ($("tFree")) $("tFree").onchange = (e) => commit(() => (M.freeRoads = Math.max(0, Math.min(2, +e.target.value || 0))));
+  $("tLR").onchange = (e) => commit(() => { M.lrAuto = e.target.value === "auto"; if (!M.lrAuto) M.lr = +e.target.value; });
+  $("tLA").onchange = (e) => commit(() => { M.laAuto = e.target.value === "auto"; if (!M.laAuto) M.la = +e.target.value; });
+  $("tTurn").onchange = (e) => commit(() => (M.turn = Math.max(0, +e.target.value || 0)));
+}
+
+function renderOffer() {
+  const box = $("offer");
+  if (offerFrom < 0 || offerFrom === M.me || offerFrom >= M.np) offerFrom = M.cur !== M.me ? M.cur : (M.me === 0 ? 1 : 0);
+  let html = `<div class="row">From <select id="oFrom">${M.names.map((n, p) => (p === M.me ? "" : `<option value="${p}" ${p === offerFrom ? "selected" : ""}>${n}</option>`)).join("")}</select></div>`;
+  html += `<table class="hands"><tr><th></th><th>you get</th><th>you give</th></tr>`;
+  for (let r = 0; r < 5; r += 1) html += `<tr><td style="color:${RES_COLOR[r]};text-align:left">${RES[r]}</td><td>${cntBox(offerGet[r], `data-og="${r}" data-d`)}</td><td>${cntBox(offerGive[r], `data-ov="${r}" data-d`)}</td></tr>`;
+  html += `</table><div class="row"><button class="primary mini" id="oEval">Should I accept?</button><button class="mini" id="oClear">clear</button></div><div id="oResult">${offerVerdict}</div>`;
+  box.innerHTML = html;
+  $("oFrom").onchange = (e) => { offerFrom = +e.target.value; offerVerdict = ""; renderOffer(); };
+  box.querySelectorAll(".cnt button").forEach((b) => {
+    const attr = b.getAttributeNames().find((a) => a.startsWith("data-") && a !== "data-d");
+    const r = +b.getAttribute(attr), d = +b.getAttribute("data-d");
+    b.onclick = () => { const arr = attr === "data-og" ? offerGet : offerGive; arr[r] = Math.max(0, arr[r] + d); offerVerdict = ""; renderOffer(); };
+  });
+  $("oClear").onclick = () => { offerGet = [0, 0, 0, 0, 0]; offerGive = [0, 0, 0, 0, 0]; offerVerdict = ""; renderOffer(); };
+  $("oEval").onclick = evalOffer;
+}
+// Judge an offer: `from` gives you `get` for your `give`. Resolves to { html, short } (or { error }).
+function judgeOffer(from, get, give) {
+  // they offered these cards, so they hold them: look only at the possibilities where they do.
+  // The requests are built straight away, so the picture is put back before any answer comes
+  // (a check still running must not undo what happened meanwhile).
+  const saved = M.worlds;
+  requireCards(from, get);
+  const budget = +$("optBudget").value;
+  const pending = analyzeWorlds((hands, k) => api("evaloffer", { budget: Math.max(400, Math.round(budget / k)), who: from, give: get, get: give, fields: fields({ hands }).text, ports: M.portEdges, net: $("optNet").value }));
+  M.worlds = saved;
+  const name = M.names[from];
+  return pending.then((out) => {
+    if (out.error) return { error: out.error };
+    const avg = (key, p) => out.results.reduce((t, r, i) => t + out.weights[i] * r[key][p], 0) * 100;
+    const a = avg("accept", M.me), j = avg("reject", M.me), ta = avg("accept", from), tj = avg("reject", from);
+    const verdict = a > j + 0.3 ? "<b style='color:#22c55e'>Accept</b>" : a > j ? "<b style='color:#f59e0b'>Barely worth it</b>" : "<b style='color:#ef4444'>Decline</b>";
+    const lopsided = ta - tj > 1 && ta - tj > 3 * Math.max(0, a - j);
+    const word = a > j + 0.3 ? "Accept" : a > j ? "Barely worth it" : "Decline";
+    return {
+      accept: a > j + 0.3,
+      text: `${word} (you ${a.toFixed(1)}% if you accept, ${j.toFixed(1)}% if not)`,
+      short: `${verdict} <span class="muted">(you ${a.toFixed(1)}% vs ${j.toFixed(1)}%${lopsided ? `; helps ${name} more` : ""})</span>`,
+      html: `<div class="row">${verdict}</div><div class="muted">Your win chance: ${a.toFixed(1)}% if you accept, ${j.toFixed(1)}% if you decline. ${name}: ${ta.toFixed(1)}% vs ${tj.toFixed(1)}%.</div>`
+        + (lopsided ? `<div class="muted" style="color:#f59e0b">It helps ${name} much more than you.</div>` : ""),
+    };
+  });
+}
+let offerSeq = 0;
+async function evalOffer() {
+  const seq = ++offerSeq;  // only the latest check may write its answer
+  const show = (html) => { if (seq !== offerSeq) return; offerVerdict = html; if ($("oResult")) $("oResult").innerHTML = html; };
+  if (!offerGet.some((x) => x) || !offerGive.some((x) => x)) { show(`<span class="muted">Fill in both sides.</span>`); return; }
+  show(`<span class="muted">Thinking...</span>`);
+  const r = await judgeOffer(offerFrom, offerGet.slice(), offerGive.slice());
+  show(r.error ? `<span class="muted">${r.error}</span>` : r.html);
+}
+
+function renderBoardEdit() {
+  const box = $("boardEdit");
+  let html = `<div class="row"><button class="mini ${tool === "edit-hex" ? "on" : ""}" id="eHex">terrain and numbers</button><button class="mini ${tool === "edit-port" ? "on" : ""}" id="ePort">harbours</button><button class="mini ${tool === "edit-robber" ? "on" : ""}" id="eRob">robber</button></div>`;
+  html += `<div class="row">Pieces for <select id="ePl">${M.names.map((n, p) => `<option value="${p}" ${p === toolPlayer ? "selected" : ""}>${n}</option>`).join("")}</select>` +
+    ["settlement", "city", "road"].map((k) => `<button class="mini ${tool === "edit-piece:" + k ? "on" : ""}" data-ep="${k}">${k}</button>`).join("") +
+    `<button class="mini ${tool === "edit-erase" ? "on" : ""}" id="eErase">remove</button></div>`;
+  html += `<div class="muted">"remove" deletes any piece you click. With a piece tool, clicking that player's piece again removes it (a city goes back to a settlement). Editing pieces never charges or refunds cards; Undo (Ctrl+Z) reverses a recorded build together with its cards. Click any harbour to set its type or move it.</div>`;
+  html += `<div class="row">Shift all harbours along the coast: <button class="mini" id="eShiftL">&#9664;</button><button class="mini" id="eShiftR">&#9654;</button></div>`;
+  const R = rulesOf();
+  html += `<div class="row">Rules: <button class="mini ${isVariant(R) ? "" : "on"}" id="ruStd">standard</button><button class="mini ${isVariant(R) ? "on" : ""}" id="ruV1" ${M.np === 2 ? "" : "disabled"} title="2 players: first to 15 points, discard above 9 cards, friendly robber, balanced dice">1v1 variant</button></div>
+    <div class="muted">The bots' nets were trained for these two rule sets only (the 1v1 variant with 2 players), so other combinations aren't offered.</div>`;
+  html += `<div class="row"><button class="mini" id="eRandom">random board</button><button class="mini" id="eClearPieces">remove all pieces</button></div>`;
+  html += `<details ${playersOpen ? "open" : ""} id="ePlayers"><summary>Players: names, colours, turn order, add or remove</summary>${M.names.map((n, p) => `<div class="row"><span class="muted" style="width:18px">${p + 1}.</span><input data-nm="${p}" value="${n}" style="width:110px"><select data-col="${p}">${Object.keys(COLORS).map((c) => `<option ${M.cols[p] === c ? "selected" : ""}>${c}</option>`).join("")}</select><button class="mini" data-mv="${p}:-1" ${p === 0 ? "disabled" : ""} title="earlier in the turn order">&#9650;</button><button class="mini" data-mv="${p}:1" ${p === M.np - 1 ? "disabled" : ""} title="later in the turn order">&#9660;</button>${p === M.me ? " (you)" : `<button class="mini" data-rm="${p}" ${M.np <= 2 ? "disabled" : ""}>remove</button>`}</div>`).join("")}
+    <div class="row"><button class="mini" id="eAddPl" ${M.np >= 4 ? "disabled" : ""}>add a player</button><span class="muted">joins last in the turn order; move it with the arrows</span></div>
+    <div class="muted">Removing a player takes their pieces and cards off the table. Undo (Ctrl+Z) brings them back.</div></details>`;
+  box.innerHTML = html;
+  const setTool = (t) => { tool = tool === t ? null : t; movingPort = -1; render(); };
+  $("eHex").onclick = () => setTool("edit-hex");
+  $("ePort").onclick = () => setTool("edit-port");
+  $("eRob").onclick = () => setTool("edit-robber");
+  $("ePl").onchange = (e) => { toolPlayer = +e.target.value; render(); };
+  box.querySelectorAll("[data-ep]").forEach((b) => (b.onclick = () => setTool("edit-piece:" + b.dataset.ep)));
+  $("eErase").onclick = () => setTool("edit-erase");
+  $("eRandom").onclick = () => commit(randomBoard);
+  const setRules = (r) => commit(() => (M.rules = { ...r }));
+  $("ruStd").onclick = () => setRules(STANDARD_RULES);
+  $("ruV1").onclick = () => setRules(VARIANT_1V1);
+  $("eShiftL").onclick = () => shiftAllPorts(-1);
+  $("eShiftR").onclick = () => shiftAllPorts(1);
+  $("eClearPieces").onclick = () => commit(() => { M.vOwn.fill(0); M.eOwn.fill(0); M.phase = PH.setup_settle; M.turn = 0; });
+  box.querySelectorAll("[data-nm]").forEach((el) => (el.onchange = () => commit(() => (M.names[+el.dataset.nm] = el.value || `Player ${+el.dataset.nm + 1}`))));
+  box.querySelectorAll("[data-col]").forEach((el) => (el.onchange = () => commit(() => setColour(+el.dataset.col, el.value))));
+  $("ePlayers").ontoggle = (e) => (playersOpen = e.target.open);
+  box.querySelectorAll("[data-mv]").forEach((b) => (b.onclick = () => { const [p, d] = b.dataset.mv.split(":").map(Number); movePlayer(p, d); }));
+  box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => {
+    const p = +b.dataset.rm;
+    commit(() => remapPlayers([...Array(M.np).keys()].filter((q) => q !== p)));
+  }));
+  $("eAddPl").onclick = () => commit(() => remapPlayers([...Array(M.np).keys(), -1]));
+}
+
+function renderToolbar() {
+  const box = $("toolbar");
+  let html = "";
+  if (tool) html += `<span class="muted">${tool.startsWith("rec-") ? "click the board to record the build" : toolLabel()}</span><button class="mini" id="tbDone">done</button>`;
+  else html += `<span class="muted">Tip: everything on the right can be edited at any time. Ctrl+Z undoes.</span>`;
+  box.innerHTML = html;
+  if ($("tbDone")) $("tbDone").onclick = () => { tool = null; movingPort = -1; pickHex = -1; render(); };
+}
+
+function randomBoard() {
+  const res = [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 5];
+  for (let i = res.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [res[i], res[j]] = [res[j], res[i]]; }
+  const nums = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+  for (let i = nums.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [nums[i], nums[j]] = [nums[j], nums[i]]; }
+  M.hexRes = res; M.hexNum = res.map((r) => (r === 5 ? 0 : nums.pop())); M.robber = res.indexOf(5);
+  const pt = [0, 1, 2, 3, 4, 5, 5, 5, 5];
+  for (let i = pt.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [pt[i], pt[j]] = [pt[j], pt[i]]; }
+  M.portType = pt;
+}
+
+// ------------------------------------------------------------- dialogs and setup
+function closeModal() { $("modal").style.display = "none"; }
+function openModal(html) { $("modalBox").innerHTML = html; $("modal").style.display = "flex"; }
+
+function newPositionDialog() {
+  openModal(`<h2>New position</h2>
+    <div class="row">Players <select id="nNp"><option>4</option><option>3</option><option>2</option></select>
+    You are <select id="nMe"><option value="0">1st</option><option value="1">2nd</option><option value="2">3rd</option><option value="3">4th</option></select> to place</div>
+    <div class="row">Rules <select id="nRules"><option value="standard">standard</option><option value="v1v1">1v1 variant (2 players: 15 points, friendly robber, discard above 9, balanced dice)</option></select></div>
+    <div class="row"><label><input type="checkbox" id="nRandom"> random board (for trying it out)</label></div>
+    <div class="muted" style="margin-top:6px">Then enter the board with the "terrain and numbers" and "harbours" tools, and record the placements in turn order by clicking the board.</div>
+    <div class="row"><button class="primary" id="nGo">Start</button><button id="mClose">cancel</button></div>`);
+  $("nGo").onclick = () => {
+    const np = +$("nNp").value, me = Math.min(+$("nMe").value, np - 1);
+    hist.push(M ? snapshot() : "null");
+    M = blankModel(np, me);
+    M.rules = { ...($("nRules").value === "v1v1" && np === 2 ? VARIANT_1V1 : STANDARD_RULES) };
+    if ($("nRandom").checked) randomBoard();
+    else tool = "edit-hex";
+    closeModal(); normalize(); save(); analysis = null; render(); scheduleAnalyze();
+  };
+  $("nRules").onchange = (e) => { if (e.target.value === "v1v1") $("nNp").value = "2"; };  // 2 players only
+  $("mClose").onclick = closeModal;
+}
+
+async function loadNets() {
+  const nets = await (await fetch("/api/nets")).json();
+  $("optNet").innerHTML = nets.filter((n) => n.spec !== "heuristic").map((n) => `<option value="${n.spec}">${n.label}</option>`).join("");
+}
+async function init() {
+  await loadNets();
+  const r = await api("topo");
+  topo = r;
+  const saved = localStorage.getItem("catanAssist");
+  if (saved) {
+    try {
+      const s = JSON.parse(saved); M = s.M; hist = s.hist || [];
+      if (M && !M.worlds) {
+        M.worlds = [{ h: M.pl.map((P) => P.res.slice()), w: 1 }];
+        M.pl.forEach((P, p) => { for (let k = 0; k < (P.unknown || 0); k += 1) addUnknownCard(p); delete P.res; delete P.unknown; });
+        hist = [];
+      }
+    } catch (e) { M = null; }
+  }
+  if (!M) { M = blankModel(4, 0); randomBoard(); normalize(); hist = []; }
+  render();
+  scheduleAnalyze();
+}
+$("btnNewPos").onclick = newPositionDialog;
+$("btnUndo").onclick = undo;
+$("btnRedo").onclick = redo;
+$("btnSuggest").onclick = () => analyze();
+$("optAuto").onchange = scheduleAnalyze;
+$("optBudget").onchange = scheduleAnalyze;
+$("optNet").onchange = scheduleAnalyze;
+init();
+</script>
+</body>
+</html>

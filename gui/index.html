@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Hex Island: you vs the bots</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; background: #12181f; color: #e6e9ee; }
+  button { font: inherit; cursor: pointer; border: 1px solid #3a4655; background: #243040; color: #e6e9ee;
+           padding: 6px 10px; border-radius: 6px; }
+  button:hover:not(:disabled) { background: #2f3e52; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button.primary { background: #2563eb; border-color: #2563eb; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  button.on { background: #f59e0b; border-color: #f59e0b; color: #111; }
+  select, input { font: inherit; background: #1b2430; color: #e6e9ee; border: 1px solid #3a4655; border-radius: 6px; padding: 5px 7px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #0d1217; border-bottom: 1px solid #253040; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; font-weight: 600; letter-spacing: 0.3px; }
+  header label { display: flex; align-items: center; gap: 6px; color: #aab3bf; }
+  main { display: flex; height: calc(100vh - 54px); }
+  #boardWrap { flex: 1; position: relative; min-width: 0; }
+  #board { width: 100%; height: 100%; display: block; }
+  #status { position: absolute; left: 16px; top: 12px; background: rgba(13,18,23,0.85); padding: 8px 12px; border-radius: 8px; font-size: 15px; max-width: 60%; }
+  #dice { position: absolute; right: 16px; top: 12px; background: rgba(13,18,23,0.85); padding: 8px 14px; border-radius: 8px; font-size: 22px; font-weight: 700; }
+  #dice small { display: block; font-size: 11px; font-weight: 400; color: #aab3bf; }
+  aside { width: 400px; background: #161e27; border-left: 1px solid #253040; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .panel { background: #1b2430; border: 1px solid #263243; border-radius: 10px; padding: 10px; }
+  .panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #8d99a8; font-weight: 600; }
+  .player { display: grid; grid-template-columns: 14px 1fr auto; gap: 4px 8px; align-items: center; padding: 6px; border-radius: 8px; }
+  .player.cur { background: #243246; outline: 1px solid #3b4d66; }
+  .swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #0008; }
+  .pname { font-weight: 600; }
+  .pvp { font-size: 18px; font-weight: 700; }
+  .pstats { grid-column: 2 / 4; color: #aab3bf; font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .badge { background: #f59e0b; color: #111; border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; }
+  .bar { grid-column: 2 / 4; height: 6px; background: #0d1217; border-radius: 3px; overflow: hidden; }
+  .bar > div { height: 100%; background: #22c55e; }
+  .think { color: #f59e0b; font-size: 12px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { display: flex; flex-direction: column; align-items: center; min-width: 52px; padding: 5px 6px; border-radius: 8px; color: #111; font-weight: 700; border: 1px solid #0006; }
+  .chip span { font-size: 10px; font-weight: 600; text-transform: uppercase; }
+  .chip b { font-size: 18px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .muted { color: #8d99a8; font-size: 12px; }
+  .tgrid { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 4px; align-items: center; font-size: 12px; }
+  .tgrid .cnt { text-align: center; font-weight: 700; }
+  .mini { padding: 1px 6px; font-size: 12px; }
+  #log { height: 220px; overflow-y: auto; font-size: 12px; color: #c5ccd6; background: #11171e; border-radius: 8px; padding: 6px 8px; }
+  #log div { padding: 1px 0; }
+  #log .me { color: #93c5fd; }
+  #modal { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; z-index: 10; }
+  #modal .box { background: #1b2430; border: 1px solid #3a4655; border-radius: 12px; padding: 18px; min-width: 340px; max-width: 480px; }
+  #modal h2 { margin: 0 0 10px; font-size: 17px; }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #b91c1c; padding: 8px 14px; border-radius: 8px; display: none; z-index: 20; }
+  .hit { cursor: pointer; }
+  @keyframes pulse { 0% { opacity: 0.35; } 50% { opacity: 0.95; } 100% { opacity: 0.35; } }
+  .hl { animation: pulse 1.2s infinite; }
+  @keyframes flash { from { opacity: 0.2; } to { opacity: 1; } }
+  .fresh { animation: flash 0.9s ease-out 2; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hex Island: you vs the bots</h1>
+  <label>Opponents <select id="optPlayers"><option value="3">2 bots</option><option value="4">3 bots</option><option value="2">1 bot</option></select></label>
+  <label>Rules <select id="optRules"><option value="standard">standard</option><option value="variant1v1" title="1 bot: first to 15 points, discard only above 9 cards, friendly robber, balanced dice, numbers along the spiral">1v1 variant (1 bot, 15 points)</option></select></label>
+  <label>Your seat <select id="optSeat"><option value="random">random</option><option value="0">1st</option><option value="1">2nd</option><option value="2">3rd</option><option value="3">4th</option></select></label>
+  <label>Bot brain <select id="optNet"></select></label>
+  <label>Strength <select id="optLevel"><option value="fast">fast</option><option value="normal" selected>normal</option><option value="extra">extra search (experimental)</option></select></label>
+  <button class="primary" id="btnNew">New game</button>
+  <label>Bot speed <input type="range" id="optDelay" min="0" max="1500" step="100" value="600" style="width:90px"></label>
+  <label><input type="checkbox" id="optProb" checked> win chances</label>
+  <label><input type="checkbox" id="optReveal"> show bot hands</label>
+  <a href="/assist" style="color:#93c5fd">table assistant</a>
+</header>
+<main>
+  <section id="boardWrap">
+    <svg id="board"></svg>
+    <div id="status">Press "New game" to start.</div>
+    <div id="dice" style="display:none"></div>
+  </section>
+  <aside>
+    <div class="panel"><h3>Players</h3><div id="players"></div></div>
+    <div class="panel"><h3>Your hand</h3><div id="hand"></div></div>
+    <div class="panel"><h3>Actions</h3><div id="actions"></div></div>
+    <div class="panel" id="tradePanel"><h3>Trade</h3><div id="trade"></div></div>
+    <div class="panel"><h3>Log</h3><div id="log"></div></div>
+  </aside>
+</main>
+<div id="modal"><div class="box" id="modalBox"></div></div>
+<div id="toast"></div>
+<script>
+"use strict";
+const RES = ["wood", "brick", "sheep", "wheat", "ore", "desert"];
+const RES_COLOR = ["#3f7d45", "#b9583a", "#a6d16f", "#e8bd45", "#959caa", "#d8c9a0"];
+const PCOL = ["#2563eb", "#dc2626", "#f8fafc", "#a855f7"];
+const DEV = ["Knight", "Victory Point", "Road Building", "Year of Plenty", "Monopoly"];
+const T = { setup_settle: 0, setup_road: 1, roll: 2, knight: 3, roadbuild: 4, yop: 5, mono: 6, discard: 7,
+            robber: 8, road: 9, settle: 10, city: 11, buydev: 12, maritime: 13, trade: 14, end: 15, freeroad: 16 };
+const S = 60;              // hex radius in SVG units
+const KX = S * 0.8660254;  // engine x unit
+const KY = S * 0.5;        // engine y unit
+
+let topo = null, st = null, mode = null, robberHex = null, timer = null, thinking = false;
+let tradeGive = [0, 0, 0, 0, 0], tradeGet = [0, 0, 0, 0, 0], bankGive = -1, bankGet = -1;
+let prevV = null, prevE = null;
+const $ = (id) => document.getElementById(id);
+
+// this tab's own game on the server (kept across reloads of the tab)
+const CLIENT = sessionStorage.getItem("hexIslandClassic") ||
+  [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+sessionStorage.setItem("hexIslandClassic", CLIENT);
+async function api(path, body) {
+  const r = await fetch("/api/" + path, { method: "POST", headers: { "Content-Type": "application/json", "X-Client-Id": CLIENT },
+                                           body: JSON.stringify(body || {}) });
+  return r.json();
+}
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = "none"), 2600);
+}
+function handle(resp) {
+  if (!resp) return;
+  if (resp.error) toast(resp.error);
+  if (resp.topo) { topo = resp.topo; prevV = null; prevE = null; $("log").innerHTML = ""; }
+  if (resp.state) {
+    st = resp.state;
+    addLog(st.log || []);
+    if (!st.legal || !st.legal.some((l) => modeMatches(l))) mode = mode === "trade" ? mode : null;
+    render();
+    schedule();
+  }
+}
+function modeMatches(l) {
+  return (mode === "road" && l.t === "road") || (mode === "settle" && l.t === "settle") || (mode === "city" && l.t === "city");
+}
+function schedule() {
+  clearTimeout(timer);
+  if (!st || !st.started || st.phase === "over" || st.offer) return;
+  if (st.decider !== st.human) {
+    timer = setTimeout(async () => {
+      thinking = true; renderPlayers();
+      const r = await api("advance");
+      thinking = false;
+      handle(r);
+    }, +$("optDelay").value);
+  }
+}
+const legal = () => (st && st.legal) || [];
+const has = (t, f) => legal().some((l) => l.t === t && (!f || f(l)));
+async function act(type, a = 0, b = 0, c = 255, give = [0, 0, 0, 0, 0], get = [0, 0, 0, 0, 0]) {
+  clearTimeout(timer);
+  handle(await api("act", { type, a, b, c, give, get }));
+}
+function addLog(lines) {
+  const box = $("log");
+  for (const l of lines) {
+    const d = document.createElement("div");
+    d.textContent = l;
+    if (/^(You|  You)/.test(l)) d.className = "me";
+    box.appendChild(d);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+// ------------------------------------------------------------- board drawing
+const vxy = (v) => [topo.verts[v][0] * KX, topo.verts[v][1] * KY];
+const pips = (n) => (n >= 2 && n <= 12 && n !== 7 ? 6 - Math.abs(7 - n) : 0);
+
+function renderBoard() {
+  const svg = $("board");
+  if (!topo || !st || !st.started) { svg.innerHTML = ""; return; }
+  svg.setAttribute("viewBox", `${-6.4 * KX} ${-10.2 * KY} ${12.8 * KX} ${20.4 * KY}`);
+  const parts = [];
+  // sea
+  const sea = [];
+  for (let k = 0; k < 6; k += 1) {
+    const ang = Math.PI / 180 * (60 * k);
+    sea.push(`${Math.cos(ang) * 5.15 * S},${Math.sin(ang) * 5.15 * S}`);
+  }
+  parts.push(`<polygon points="${sea.join(" ")}" fill="#1f4f6e" stroke="#163a52" stroke-width="10" stroke-linejoin="round"/>`);
+  // clickable sets
+  const hexHit = new Set(), vertHit = new Set(), edgeHit = new Set();
+  for (const l of legal()) {
+    if (l.t === "robber") hexHit.add(l.a);
+    if (l.t === "setup_settle" || (mode === "settle" && l.t === "settle") || (mode === "city" && l.t === "city")) vertHit.add(l.a);
+    if (l.t === "setup_road" || l.t === "freeroad" || (mode === "road" && l.t === "road")) edgeHit.add(l.a);
+  }
+  // hexes
+  topo.hexes.forEach((h, i) => {
+    const pts = h.verts.map((v) => vxy(v).join(",")).join(" ");
+    const cx = h.x * KX, cy = h.y * KY, r = st.hexRes[i];
+    parts.push(`<polygon points="${pts}" fill="${RES_COLOR[r]}" stroke="#16293a" stroke-width="3"/>`);
+    parts.push(`<text x="${cx}" y="${cy - S * 0.52}" text-anchor="middle" font-size="11" fill="#0008" font-weight="700">${RES[r].toUpperCase()}</text>`);
+    const n = st.hexNum[i];
+    if (n) {
+      const red = n === 6 || n === 8;
+      parts.push(`<circle cx="${cx}" cy="${cy}" r="${S * 0.3}" fill="#f6efdc" stroke="#3b3326" stroke-width="1.5"/>`);
+      parts.push(`<text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="${red ? 21 : 18}" font-weight="800" fill="${red ? "#b91c1c" : "#222"}">${n}</text>`);
+      const p = pips(n);
+      for (let k = 0; k < p; k += 1)
+        parts.push(`<circle cx="${cx + (k - (p - 1) / 2) * 4.2}" cy="${cy + 12}" r="1.6" fill="${red ? "#b91c1c" : "#222"}"/>`);
+    }
+    if (st.robber === i) {
+      parts.push(`<g transform="translate(${cx + S * 0.38},${cy - S * 0.18})"><ellipse cx="0" cy="14" rx="10" ry="4" fill="#0006"/>` +
+                 `<path d="M -8 14 Q -9 -2 0 -4 Q 9 -2 8 14 Z" fill="#2b2b2b" stroke="#000" stroke-width="1"/>` +
+                 `<circle cx="0" cy="-9" r="6" fill="#2b2b2b" stroke="#000" stroke-width="1"/></g>`);
+    }
+    if (hexHit.has(i))
+      parts.push(`<polygon class="hit hl" data-k="h" data-i="${i}" points="${pts}" fill="#fff4" stroke="#fff" stroke-width="4"/>`);
+  });
+  // ports
+  topo.ports.forEach((pv, i) => {
+    const [ax, ay] = vxy(pv[0]), [bx, by] = vxy(pv[1]);
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, len = Math.hypot(mx, my);
+    const ox = mx + (mx / len) * S * 0.62, oy = my + (my / len) * S * 0.62;
+    const t = st.portType[i], col = t === 5 ? "#f6efdc" : RES_COLOR[t];
+    parts.push(`<line x1="${ax}" y1="${ay}" x2="${ox}" y2="${oy}" stroke="#d6c7a1" stroke-width="3"/>`);
+    parts.push(`<line x1="${bx}" y1="${by}" x2="${ox}" y2="${oy}" stroke="#d6c7a1" stroke-width="3"/>`);
+    parts.push(`<circle cx="${ox}" cy="${oy}" r="17" fill="${col}" stroke="#16293a" stroke-width="2"/>`);
+    parts.push(`<text x="${ox}" y="${oy + 4}" text-anchor="middle" font-size="12" font-weight="800" fill="#111">${t === 5 ? "3:1" : "2:1"}</text>`);
+  });
+  // roads
+  topo.edges.forEach((ev, e) => {
+    const o = st.eOwn[e];
+    const [ax, ay] = vxy(ev[0]), [bx, by] = vxy(ev[1]);
+    const sx = ax + (bx - ax) * 0.14, sy = ay + (by - ay) * 0.14, tx = bx + (ax - bx) * 0.14, ty = by + (ay - by) * 0.14;
+    if (o) {
+      const fresh = prevE && prevE[e] !== o ? " class=\"fresh\"" : "";
+      parts.push(`<g${fresh}><line x1="${sx}" y1="${sy}" x2="${tx}" y2="${ty}" stroke="#0b0f14" stroke-width="11" stroke-linecap="round"/>` +
+                 `<line x1="${sx}" y1="${sy}" x2="${tx}" y2="${ty}" stroke="${PCOL[o - 1]}" stroke-width="7" stroke-linecap="round"/></g>`);
+    }
+    if (edgeHit.has(e))
+      parts.push(`<line class="hit hl" data-k="e" data-i="${e}" x1="${sx}" y1="${sy}" x2="${tx}" y2="${ty}" stroke="#fff" stroke-width="10" stroke-linecap="round"/>`);
+  });
+  // buildings
+  topo.verts.forEach((_, v) => {
+    const o = st.vOwn[v];
+    const [x, y] = vxy(v);
+    if (o) {
+      const p = (o & 7) - 1, city = (o & 8) !== 0;
+      const fresh = prevV && prevV[v] !== o ? " fresh" : "";
+      const shape = city ? "M -15 10 L 15 10 L 15 -4 L 3 -4 L 3 -11 L -5 -18 L -15 -11 Z" : "M -10 8 L 10 8 L 10 -3 L 0 -12 L -10 -3 Z";
+      parts.push(`<path class="${fresh}" transform="translate(${x},${y})" d="${shape}" fill="${PCOL[p]}" stroke="#0b0f14" stroke-width="2.2" stroke-linejoin="round"/>`);
+    }
+    if (vertHit.has(v))
+      parts.push(`<circle class="hit hl" data-k="v" data-i="${v}" cx="${x}" cy="${y}" r="11" fill="#fff" stroke="#111" stroke-width="2"/>`);
+  });
+  svg.innerHTML = parts.join("");
+  prevV = st.vOwn.slice(); prevE = st.eOwn.slice();
+}
+
+$("board").addEventListener("click", (ev) => {
+  const el = ev.target.closest("[data-k]");
+  if (!el || !st) return;
+  const k = el.dataset.k, i = +el.dataset.i;
+  if (k === "v") {
+    if (st.phase === "setup_settle") return act(T.setup_settle, i);
+    if (mode === "settle") return act(T.settle, i);
+    if (mode === "city") return act(T.city, i);
+  } else if (k === "e") {
+    if (st.phase === "setup_road") return act(T.setup_road, i);
+    if (st.phase === "roadbuild") return act(T.freeroad, i);
+    if (mode === "road") return act(T.road, i);
+  } else if (k === "h") {
+    const opts = legal().filter((l) => l.t === "robber" && l.a === i);
+    if (opts.length === 1) return act(T.robber, i, opts[0].b);
+    robberHex = i; renderActions();
+  }
+});
+
+// ------------------------------------------------------------- side panels
+function renderPlayers() {
+  if (!st || !st.started) { $("players").innerHTML = ""; return; }
+  const showProb = $("optProb").checked;
+  let html = "";
+  for (let p = 0; p < st.players; p += 1) {
+    const P = st.pl[p];
+    const vp = P.vpTotal !== undefined ? P.vpTotal : P.vp;
+    const hidden = P.vpTotal === undefined && P.dev > 0 ? `<span class="muted">+?</span>` : "";
+    const isThinking = thinking && st.decider === p;
+    html += `<div class="player ${st.cur === p ? "cur" : ""}">
+      <div class="swatch" style="background:${PCOL[p]}"></div>
+      <div><span class="pname">${st.names[p]}</span> ${P.lr ? '<span class="badge">ROAD</span>' : ""} ${P.la ? '<span class="badge">ARMY</span>' : ""}
+        ${isThinking ? '<span class="think">thinking...</span>' : ""}</div>
+      <div class="pvp">${vp} ${hidden}</div>
+      <div class="pstats"><span>cards ${P.cards}</span><span>dev ${P.dev}</span><span>knights ${P.knights}</span><span>road ${P.roadLen}</span>
+        ${P.res && p !== st.human ? `<span>[${P.res.map((n, r) => n ? n + " " + RES[r] : "").filter(Boolean).join(", ") || "empty"}]</span>` : ""}</div>
+      ${showProb ? `<div class="bar" title="win chance (bot estimate from your seat)"><div style="width:${(st.winProb[p] * 100).toFixed(1)}%"></div></div>
+        <div class="pstats">win chance ${(st.winProb[p] * 100).toFixed(1)}%</div>` : ""}
+    </div>`;
+  }
+  $("players").innerHTML = html;
+}
+
+function renderHand() {
+  if (!st || !st.started) { $("hand").innerHTML = ""; return; }
+  const P = st.pl[st.human];
+  let html = '<div class="chips">';
+  for (let r = 0; r < 5; r += 1)
+    html += `<div class="chip" style="background:${RES_COLOR[r]}"><span>${RES[r]}</span><b>${P.res[r]}</b></div>`;
+  html += "</div><div class='row'>";
+  const devs = [];
+  for (let d = 0; d < 5; d += 1) {
+    for (let k = 0; k < P.devPlayable[d]; k += 1) devs.push([d, false]);
+    for (let k = 0; k < P.devNew[d]; k += 1) devs.push([d, true]);
+  }
+  if (!devs.length) html += '<span class="muted">No development cards.</span>';
+  for (const [d, isNew] of devs) {
+    const key = ["knight", "", "roadbuild", "yop", "mono"][d];
+    const can = !isNew && key && has(key);
+    html += `<button class="mini" ${can ? "" : "disabled"} data-dev="${d}" title="${isNew ? "bought this turn" : ""}">${DEV[d]}${isNew ? " (new)" : ""}</button>`;
+  }
+  html += "</div>";
+  $("hand").innerHTML = html;
+  $("hand").querySelectorAll("[data-dev]").forEach((b) => (b.onclick = () => playDev(+b.dataset.dev)));
+}
+
+function playDev(d) {
+  if (d === 0) return act(T.knight);
+  if (d === 2) return act(T.roadbuild);
+  if (d === 3) return pickResources(2, "Year of Plenty: take two resources", (rs) => {
+    const a = Math.min(rs[0], rs[1]), b = Math.max(rs[0], rs[1]);
+    if (!has("yop", (l) => l.a === a && l.b === b)) return toast("the bank can't pay that");
+    act(T.yop, a, b);
+  });
+  if (d === 4) return pickResources(1, "Monopoly: take every card of one resource", (rs) => act(T.mono, rs[0]));
+}
+
+function statusText() {
+  if (!st || !st.started) return 'Press "New game" to start.';
+  if (st.phase === "over") return st.winner === st.human ? "You won!" : `${st.names[st.winner] || "Nobody"} won.`;
+  if (st.offer) return "A bot has made you an offer.";
+  if (st.decider !== st.human) return `${st.names[st.decider]} is playing...`;
+  switch (st.phase) {
+    case "setup_settle": return "Place a settlement (click a glowing spot).";
+    case "setup_road": return "Place a road next to it.";
+    case "preroll": return "Your turn: roll the dice (or play a knight first).";
+    case "discard": return `A 7! Discard ${st.discardNeed} cards.`;
+    case "robber": return "Move the robber: click a glowing hex.";
+    case "roadbuild": return "Road Building: place a free road.";
+    case "main": return mode ? `Click a glowing spot to build a ${mode === "settle" ? "settlement" : mode}.` : "Build, trade, or end your turn.";
+  }
+  return "";
+}
+
+function renderActions() {
+  const box = $("actions");
+  if (!st || !st.started) { box.innerHTML = ""; return; }
+  let html = "";
+  const mine = st.decider === st.human && !st.offer && st.phase !== "over";
+  if (st.phase === "over") {
+    html = `<div><b>${statusText()}</b></div><div class="row"><button class="primary" onclick="newGame()">Play again</button></div>`;
+  } else if (!mine) {
+    html = `<span class="muted">${statusText()}</span>`;
+  } else if (st.phase === "preroll") {
+    html = `<div class="row"><button class="primary" id="aRoll">Roll dice</button></div>`;
+  } else if (st.phase === "main") {
+    const cost = { road: "wood+brick", settle: "wood+brick+sheep+wheat", city: "2 wheat+3 ore" };
+    html = `<div class="row">
+      <button id="mRoad" class="${mode === "road" ? "on" : ""}" ${has("road") ? "" : "disabled"} title="${cost.road}">Road</button>
+      <button id="mSettle" class="${mode === "settle" ? "on" : ""}" ${has("settle") ? "" : "disabled"} title="${cost.settle}">Settlement</button>
+      <button id="mCity" class="${mode === "city" ? "on" : ""}" ${has("city") ? "" : "disabled"} title="${cost.city}">City</button>
+      <button id="aDev" ${has("buydev") ? "" : "disabled"} title="sheep+wheat+ore">Buy dev card</button>
+      <button class="primary" id="aEnd">End turn</button></div>
+      <div class="muted" style="margin-top:6px">Road: wood+brick. Settlement: wood+brick+sheep+wheat. City: 2 wheat+3 ore. Dev card: sheep+wheat+ore.</div>`;
+  } else if (st.phase === "robber") {
+    if (robberHex !== null) {
+      const opts = legal().filter((l) => l.t === "robber" && l.a === robberHex);
+      html = "<div>Steal from:</div><div class='row'>" +
+        opts.map((o) => `<button data-rob="${o.b}">${o.b === 255 ? "nobody" : st.names[o.b]}</button>`).join("") +
+        `<button id="robCancel">back</button></div>`;
+    } else html = `<span class="muted">${statusText()}</span>`;
+  } else if (st.phase === "discard") {
+    html = `<span class="muted">${statusText()}</span>`;
+    showDiscard();
+  } else {
+    html = `<span class="muted">${statusText()}</span>`;
+  }
+  box.innerHTML = html;
+  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+  on("aRoll", () => act(T.roll));
+  on("aEnd", () => { mode = null; act(T.end); });
+  on("aDev", () => act(T.buydev));
+  on("mRoad", () => { mode = mode === "road" ? null : "road"; render(); });
+  on("mSettle", () => { mode = mode === "settle" ? null : "settle"; render(); });
+  on("mCity", () => { mode = mode === "city" ? null : "city"; render(); });
+  on("robCancel", () => { robberHex = null; renderActions(); });
+  box.querySelectorAll("[data-rob]").forEach((b) => (b.onclick = () => { const h = robberHex; robberHex = null; act(T.robber, h, +b.dataset.rob); }));
+}
+
+function renderTrade() {
+  const box = $("trade");
+  const ok = st && st.started && st.phase === "main" && st.decider === st.human && st.cur === st.human && !st.offer;
+  $("tradePanel").style.opacity = ok ? 1 : 0.5;
+  if (!st || !st.started) { box.innerHTML = ""; return; }
+  const P = st.pl[st.human];
+  const ratios = st.ratios || [4, 4, 4, 4, 4];
+  // bank / port trade
+  let html = '<div class="muted">With the bank or your ports: pick what to give, then what to get.</div><div class="row">Give: ';
+  for (let r = 0; r < 5; r += 1) {
+    const can = ok && P.res[r] >= ratios[r];
+    html += `<button class="mini ${bankGive === r ? "on" : ""}" data-bg="${r}" ${can ? "" : "disabled"} style="border-color:${RES_COLOR[r]}">${ratios[r]} ${RES[r]}</button>`;
+  }
+  html += '</div><div class="row">Get: ';
+  for (let r = 0; r < 5; r += 1) {
+    const can = ok && bankGive >= 0 && r !== bankGive && st.bank[r] > 0;
+    html += `<button class="mini ${bankGet === r ? "on" : ""}" data-bt="${r}" ${can ? "" : "disabled"} style="border-color:${RES_COLOR[r]}">1 ${RES[r]}</button>`;
+  }
+  html += `<button class="mini primary" id="bankGo" ${ok && bankGive >= 0 && bankGet >= 0 ? "" : "disabled"}>Trade</button></div>`;
+  // player trade
+  html += '<div class="muted" style="margin-top:10px">With a bot (it accepts only if it thinks the trade helps it):</div>';
+  html += '<div class="tgrid" style="margin-top:4px"><div></div><div class="cnt">you give</div><div class="cnt">you get</div>';
+  for (let r = 0; r < 5; r += 1) {
+    html += `<div style="color:${RES_COLOR[r]};font-weight:700">${RES[r]}</div>`;
+    html += `<div class="cnt"><button class="mini" data-gm="${r}" ${ok ? "" : "disabled"}>-</button> ${tradeGive[r]} <button class="mini" data-gp="${r}" ${ok ? "" : "disabled"}>+</button></div>`;
+    html += `<div class="cnt"><button class="mini" data-tm="${r}" ${ok ? "" : "disabled"}>-</button> ${tradeGet[r]} <button class="mini" data-tp="${r}" ${ok ? "" : "disabled"}>+</button></div>`;
+  }
+  html += '</div><div class="row">';
+  for (let p = 0; p < st.players; p += 1)
+    if (p !== st.human) html += `<button class="mini" data-offer="${p}" ${ok ? "" : "disabled"}>Offer to ${st.names[p]}</button>`;
+  html += '<button class="mini" id="tradeClear">clear</button></div>';
+  box.innerHTML = html;
+  box.querySelectorAll("[data-bg]").forEach((b) => (b.onclick = () => { bankGive = +b.dataset.bg; bankGet = -1; renderTrade(); }));
+  box.querySelectorAll("[data-bt]").forEach((b) => (b.onclick = () => { bankGet = +b.dataset.bt; renderTrade(); }));
+  const go = $("bankGo");
+  if (go) go.onclick = () => { const g = bankGive, t = bankGet; bankGive = bankGet = -1; act(T.maritime, g, t); };
+  const bump = (arr, r, d, cap) => { arr[r] = Math.max(0, Math.min(cap, arr[r] + d)); renderTrade(); };
+  box.querySelectorAll("[data-gm]").forEach((b) => (b.onclick = () => bump(tradeGive, +b.dataset.gm, -1, 19)));
+  box.querySelectorAll("[data-gp]").forEach((b) => (b.onclick = () => bump(tradeGive, +b.dataset.gp, 1, P.res[+b.dataset.gp])));
+  box.querySelectorAll("[data-tm]").forEach((b) => (b.onclick = () => bump(tradeGet, +b.dataset.tm, -1, 19)));
+  box.querySelectorAll("[data-tp]").forEach((b) => (b.onclick = () => bump(tradeGet, +b.dataset.tp, 1, 19)));
+  box.querySelectorAll("[data-offer]").forEach((b) => (b.onclick = () => act(T.trade, 0, 0, +b.dataset.offer, tradeGive.slice(), tradeGet.slice())));
+  $("tradeClear").onclick = () => { tradeGive = [0, 0, 0, 0, 0]; tradeGet = [0, 0, 0, 0, 0]; renderTrade(); };
+}
+
+function renderDice() {
+  const d = $("dice");
+  if (!st || !st.started || !st.lastRoll) { d.style.display = "none"; return; }
+  d.style.display = "block";
+  d.innerHTML = `${st.lastRoll}<small>last roll</small>`;
+}
+
+function render() {
+  renderBoard(); renderPlayers(); renderHand(); renderActions(); renderTrade(); renderDice();
+  $("status").textContent = statusText();
+  if (st && st.offer) showOffer(); else if (!(st && st.phase === "discard" && st.decider === st.human)) closeModal();
+}
+
+// ------------------------------------------------------------- dialogs
+function closeModal() { $("modal").style.display = "none"; }
+function openModal(html) { $("modalBox").innerHTML = html; $("modal").style.display = "flex"; }
+const resText = (arr) => arr.map((n, r) => (n ? `${n} ${RES[r]}` : "")).filter(Boolean).join(", ") || "nothing";
+
+function showOffer() {
+  const o = st.offer;
+  openModal(`<h2>${st.names[o.from]} offers a trade</h2>
+    <p>They give you <b>${resText(o.give)}</b><br>in exchange for your <b>${resText(o.get)}</b>.</p>
+    <div class="row"><button class="primary" id="ofYes">Accept</button><button id="ofNo">Decline</button></div>`);
+  $("ofYes").onclick = async () => { closeModal(); handle(await api("respond", { accept: true })); };
+  $("ofNo").onclick = async () => { closeModal(); handle(await api("respond", { accept: false })); };
+}
+
+function showDiscard() {
+  const P = st.pl[st.human], need = st.discardNeed, pick = [0, 0, 0, 0, 0];
+  const draw = () => {
+    const tot = pick.reduce((a, b) => a + b, 0);
+    let h = `<h2>Discard ${need} cards</h2><div class="tgrid">`;
+    for (let r = 0; r < 5; r += 1)
+      h += `<div style="color:${RES_COLOR[r]}">${RES[r]} (${P.res[r]})</div><div class="cnt"><button class="mini" data-dm="${r}">-</button> ${pick[r]} <button class="mini" data-dp="${r}">+</button></div><div></div>`;
+    h += `</div><div class="row"><button class="primary" id="dGo" ${tot === need ? "" : "disabled"}>Discard (${tot}/${need})</button></div>`;
+    openModal(h);
+    document.querySelectorAll("[data-dm]").forEach((b) => (b.onclick = () => { const r = +b.dataset.dm; pick[r] = Math.max(0, pick[r] - 1); draw(); }));
+    document.querySelectorAll("[data-dp]").forEach((b) => (b.onclick = () => { const r = +b.dataset.dp; if (pick[r] < P.res[r] && pick.reduce((a, c) => a + c, 0) < need) pick[r] += 1; draw(); }));
+    $("dGo").onclick = () => { closeModal(); act(T.discard, 0, 0, 255, pick.slice()); };
+  };
+  draw();
+}
+
+function pickResources(count, title, done) {
+  const chosen = [];
+  const draw = () => {
+    let h = `<h2>${title}</h2><div class="row">`;
+    for (let r = 0; r < 5; r += 1) h += `<button data-pr="${r}" style="border-color:${RES_COLOR[r]}">${RES[r]}</button>`;
+    h += `</div><p>Chosen: ${chosen.map((r) => RES[r]).join(" + ") || "none"}</p><div class="row"><button id="prCancel">cancel</button></div>`;
+    openModal(h);
+    document.querySelectorAll("[data-pr]").forEach((b) => (b.onclick = () => {
+      chosen.push(+b.dataset.pr);
+      if (chosen.length === count) { closeModal(); done(chosen); } else draw();
+    }));
+    $("prCancel").onclick = closeModal;
+  };
+  draw();
+}
+
+// ------------------------------------------------------------- setup
+async function loadNets() {
+  const nets = await (await fetch("/api/nets")).json();
+  $("optNet").innerHTML = nets.map((n) => `<option value="${n.spec}">${n.label}</option>`).join("");
+}
+async function newGame() {
+  clearTimeout(timer); mode = null; robberHex = null; tradeGive = [0, 0, 0, 0, 0]; tradeGet = [0, 0, 0, 0, 0];
+  // the 1v1 variant's nets were trained for exactly those rules with 2 players
+  if ($("optRules").value === "variant1v1") $("optPlayers").value = "2";
+  const players = +$("optPlayers").value;
+  let seat = $("optSeat").value;
+  if (seat !== "random" && +seat >= players) seat = "random";
+  $("status").textContent = "Starting...";
+  handle(await api("new", { players, seat, spec: $("optNet").value, level: $("optLevel").value, rules: $("optRules").value }));
+  if ($("optReveal").checked) handle(await api("reveal", { on: true }));
+}
+$("btnNew").onclick = newGame;
+$("optProb").onchange = renderPlayers;
+$("optReveal").onchange = async () => handle(await api("reveal", { on: $("optReveal").checked }));
+loadNets();
+api("topo").then((r) => { if (r.state && r.state.started) handle(r); });
+</script>
+</body>
+</html>

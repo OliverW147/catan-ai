@@ -1,0 +1,7 @@
+bin/
+runs/
+__pycache__/
+*.pyc
+.playwright-mcp/
+*.exe
+*.dll
